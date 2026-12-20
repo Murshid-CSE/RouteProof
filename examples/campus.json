@@ -1,0 +1,429 @@
+{
+  "devices": [
+    {
+      "id": "lab-a",
+      "label": "CSE Lab A",
+      "kind": "endpoint",
+      "interfaces": [
+        {
+          "name": "eth0",
+          "vlan": 10,
+          "ip": "10.42.10.11/24"
+        }
+      ],
+      "routes": [
+        {
+          "prefix": "0.0.0.0/0",
+          "port": "eth0",
+          "via": "10.42.10.1",
+          "metric": 1
+        }
+      ],
+      "services": [],
+      "x": 0,
+      "y": 0
+    },
+    {
+      "id": "lab-b",
+      "label": "ECE Lab B",
+      "kind": "endpoint",
+      "interfaces": [
+        {
+          "name": "eth0",
+          "vlan": 10,
+          "ip": "10.42.10.12/24"
+        }
+      ],
+      "routes": [
+        {
+          "prefix": "0.0.0.0/0",
+          "port": "eth0",
+          "via": "10.42.10.1",
+          "metric": 1
+        }
+      ],
+      "services": [],
+      "x": 0,
+      "y": 1
+    },
+    {
+      "id": "staff",
+      "label": "Faculty",
+      "kind": "endpoint",
+      "interfaces": [
+        {
+          "name": "eth0",
+          "vlan": 20,
+          "ip": "10.42.20.11/24"
+        }
+      ],
+      "routes": [
+        {
+          "prefix": "0.0.0.0/0",
+          "port": "eth0",
+          "via": "10.42.20.1",
+          "metric": 1
+        }
+      ],
+      "services": [],
+      "x": 0,
+      "y": 2
+    },
+    {
+      "id": "access",
+      "label": "Lab switch",
+      "kind": "switch",
+      "interfaces": [
+        {
+          "name": "p1",
+          "vlan": 10
+        },
+        {
+          "name": "p2",
+          "vlan": 10
+        },
+        {
+          "name": "p3",
+          "vlan": 10
+        }
+      ],
+      "x": 1,
+      "y": 0.5
+    },
+    {
+      "id": "admin",
+      "label": "Staff switch",
+      "kind": "switch",
+      "interfaces": [
+        {
+          "name": "p1",
+          "vlan": 20
+        },
+        {
+          "name": "p2",
+          "vlan": 20
+        }
+      ],
+      "x": 1,
+      "y": 2
+    },
+    {
+      "id": "edge",
+      "label": "Edge R1",
+      "kind": "router",
+      "x": 2,
+      "y": 1,
+      "interfaces": [
+        {
+          "name": "lan10",
+          "vlan": 10,
+          "ip": "10.42.10.1/24"
+        },
+        {
+          "name": "lan20",
+          "vlan": 20,
+          "ip": "10.42.20.1/24"
+        },
+        {
+          "name": "primary",
+          "vlan": 90,
+          "ip": "10.42.90.1/30"
+        },
+        {
+          "name": "standby",
+          "vlan": 91,
+          "ip": "10.42.91.1/30"
+        }
+      ],
+      "routes": [
+        {
+          "prefix": "10.42.30.0/24",
+          "port": "primary",
+          "via": "10.42.90.2",
+          "metric": 5
+        },
+        {
+          "prefix": "10.42.30.0/24",
+          "port": "standby",
+          "via": "10.42.91.2",
+          "metric": 50
+        }
+      ]
+    },
+    {
+      "id": "core",
+      "label": "Core R2",
+      "kind": "router",
+      "x": 3,
+      "y": 1,
+      "interfaces": [
+        {
+          "name": "lan30",
+          "vlan": 30,
+          "ip": "10.42.30.1/24"
+        },
+        {
+          "name": "primary",
+          "vlan": 90,
+          "ip": "10.42.90.2/30"
+        },
+        {
+          "name": "standby",
+          "vlan": 91,
+          "ip": "10.42.91.2/30"
+        }
+      ],
+      "routes": [
+        {
+          "prefix": "10.42.10.0/24",
+          "port": "primary",
+          "via": "10.42.90.1",
+          "metric": 5
+        },
+        {
+          "prefix": "10.42.10.0/24",
+          "port": "standby",
+          "via": "10.42.91.1",
+          "metric": 50
+        },
+        {
+          "prefix": "10.42.20.0/24",
+          "port": "primary",
+          "via": "10.42.90.1",
+          "metric": 5
+        },
+        {
+          "prefix": "10.42.20.0/24",
+          "port": "standby",
+          "via": "10.42.91.1",
+          "metric": 50
+        }
+      ]
+    },
+    {
+      "id": "rack",
+      "label": "Server switch",
+      "kind": "switch",
+      "interfaces": [
+        {
+          "name": "p1",
+          "vlan": 30
+        },
+        {
+          "name": "p2",
+          "vlan": 30
+        },
+        {
+          "name": "p3",
+          "vlan": 30
+        },
+        {
+          "name": "p4",
+          "vlan": 30
+        }
+      ],
+      "x": 4,
+      "y": 1
+    },
+    {
+      "id": "exam",
+      "label": "Exam portal",
+      "kind": "endpoint",
+      "interfaces": [
+        {
+          "name": "eth0",
+          "vlan": 30,
+          "ip": "10.42.30.11/24"
+        }
+      ],
+      "routes": [
+        {
+          "prefix": "0.0.0.0/0",
+          "port": "eth0",
+          "via": "10.42.30.1",
+          "metric": 1
+        }
+      ],
+      "services": [
+        "https"
+      ],
+      "x": 5,
+      "y": 0
+    },
+    {
+      "id": "dns",
+      "label": "DNS server",
+      "kind": "endpoint",
+      "interfaces": [
+        {
+          "name": "eth0",
+          "vlan": 30,
+          "ip": "10.42.30.12/24"
+        }
+      ],
+      "routes": [
+        {
+          "prefix": "0.0.0.0/0",
+          "port": "eth0",
+          "via": "10.42.30.1",
+          "metric": 1
+        }
+      ],
+      "services": [
+        "dns"
+      ],
+      "x": 5,
+      "y": 1
+    },
+    {
+      "id": "records",
+      "label": "Records",
+      "kind": "endpoint",
+      "interfaces": [
+        {
+          "name": "eth0",
+          "vlan": 30,
+          "ip": "10.42.30.13/24"
+        }
+      ],
+      "routes": [
+        {
+          "prefix": "0.0.0.0/0",
+          "port": "eth0",
+          "via": "10.42.30.1",
+          "metric": 1
+        }
+      ],
+      "services": [
+        "https"
+      ],
+      "x": 5,
+      "y": 2
+    }
+  ],
+  "links": [
+    {
+      "id": "Lab-A",
+      "a": "lab-a:eth0",
+      "b": "access:p1"
+    },
+    {
+      "id": "Lab-B",
+      "a": "lab-b:eth0",
+      "b": "access:p2"
+    },
+    {
+      "id": "Faculty",
+      "a": "staff:eth0",
+      "b": "admin:p1"
+    },
+    {
+      "id": "Labs-uplink",
+      "a": "access:p3",
+      "b": "edge:lan10"
+    },
+    {
+      "id": "Staff-uplink",
+      "a": "admin:p2",
+      "b": "edge:lan20"
+    },
+    {
+      "id": "Primary",
+      "a": "edge:primary",
+      "b": "core:primary"
+    },
+    {
+      "id": "Backup",
+      "a": "edge:standby",
+      "b": "core:standby",
+      "cost": 10
+    },
+    {
+      "id": "Server-uplink",
+      "a": "core:lan30",
+      "b": "rack:p1"
+    },
+    {
+      "id": "Portal",
+      "a": "rack:p2",
+      "b": "exam:eth0"
+    },
+    {
+      "id": "Resolver",
+      "a": "rack:p3",
+      "b": "dns:eth0"
+    },
+    {
+      "id": "Records",
+      "a": "rack:p4",
+      "b": "records:eth0"
+    }
+  ],
+  "checks": [
+    {
+      "id": "lab-a-exam",
+      "source": "lab-a",
+      "destination": "exam",
+      "label": "Lab A · Exam portal",
+      "expect": "permit",
+      "service": "https"
+    },
+    {
+      "id": "lab-b-exam",
+      "source": "lab-b",
+      "destination": "exam",
+      "label": "Lab B · Exam portal",
+      "expect": "permit",
+      "service": "https"
+    },
+    {
+      "id": "lab-a-dns",
+      "source": "lab-a",
+      "destination": "dns",
+      "label": "Lab A · DNS",
+      "expect": "permit",
+      "service": "dns"
+    },
+    {
+      "id": "lab-b-dns",
+      "source": "lab-b",
+      "destination": "dns",
+      "label": "Lab B · DNS",
+      "expect": "permit",
+      "service": "dns"
+    },
+    {
+      "id": "staff-records",
+      "source": "staff",
+      "destination": "records",
+      "label": "Faculty · Records",
+      "expect": "permit",
+      "service": "https"
+    },
+    {
+      "id": "lab-a-records",
+      "source": "lab-a",
+      "destination": "records",
+      "label": "Lab A · Records",
+      "expect": "deny",
+      "service": "https"
+    },
+    {
+      "id": "lab-b-records",
+      "source": "lab-b",
+      "destination": "records",
+      "label": "Lab B · Records",
+      "expect": "deny",
+      "service": "https"
+    }
+  ],
+  "rules": [
+    {
+      "at": "edge",
+      "source": "10.42.10.0/24",
+      "destination": "10.42.30.13/32",
+      "service": "https",
+      "action": "deny"
+    }
+  ]
+}

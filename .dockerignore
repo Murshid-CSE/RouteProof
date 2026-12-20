@@ -1,0 +1,11 @@
+*
+!web/
+!routeproof/
+!alembic/
+!alembic.ini
+!examples/
+!requirements.txt
+!requirements.lock
+**/node_modules
+**/dist
+**/__pycache__

@@ -1,0 +1,224 @@
+"""HTTP, migration and storage tests. Each case gets an isolated database."""
+
+import os
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+from alembic.config import Config
+from fastapi.testclient import TestClient
+from sqlalchemy import event, func, select
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+from sqlalchemy.schema import CreateSchema, DropSchema
+
+from alembic import command
+from routeproof.api import app
+from routeproof.db import Report, Simulation, database_url, make_engine
+
+ROOT = Path(__file__).resolve().parents[1]
+DNS = {"kind": "dns", "target": "dns"}
+
+
+@pytest.fixture
+def isolated_db(tmp_path, monkeypatch):
+    """Always override DATABASE_URL so tests never migrate the user's lab."""
+    postgres = os.environ.get("TEST_DATABASE_URL")
+    if not postgres:
+        monkeypatch.setenv(
+            "DATABASE_URL", f"sqlite:///{(tmp_path / 'lab.db').as_posix()}"
+        )
+        yield
+        return
+
+    monkeypatch.setenv("DATABASE_URL", postgres)
+    url = make_url(database_url())
+    assert url.get_backend_name() == "postgresql", (
+        "TEST_DATABASE_URL requires PostgreSQL"
+    )
+    admin = make_engine()
+    namespace = "rp_test_" + uuid4().hex
+    with admin.begin() as conn:
+        conn.execute(CreateSchema(namespace))
+    try:
+        # Restrict both migrations and HTTP sessions to the fresh test schema.
+        local = url.update_query_dict({"options": "-csearch_path=" + namespace})
+        monkeypatch.setenv("DATABASE_URL", local.render_as_string(hide_password=False))
+        probe = make_engine()
+        try:
+            with probe.connect() as conn:
+                assert conn.scalar(select(func.current_schema())) == namespace
+        finally:
+            probe.dispose()
+        yield
+    finally:
+        with admin.begin() as conn:
+            conn.execute(DropSchema(namespace, cascade=True))
+        admin.dispose()
+
+
+@pytest.fixture
+def migrated(isolated_db):
+    config = Config(str(ROOT / "alembic.ini"))
+    command.upgrade(config, "head")
+    return config
+
+
+@pytest.fixture
+def client(migrated):
+    with TestClient(app) as http:
+        yield http
+
+
+@pytest.fixture
+def baseline(client):
+    projects = client.get("/api/projects").json()
+    assert projects["total"] == 1
+    project = projects["items"][0]
+    assert project["name"] == "Meridian Campus"
+    return client.get(f"/api/snapshots/{project['latest_id']}").json()
+
+
+def test_schema_upgrade_and_downgrade(migrated):
+    command.check(migrated)
+    command.downgrade(migrated, "base")
+    command.upgrade(migrated, "head")
+    command.check(migrated)
+
+
+def test_seed_once_and_restore_saved_report(migrated):
+    with TestClient(app) as first:
+        assert first.get("/api/health").json() == {"status": "ok"}
+        project = first.get("/api/projects").json()["items"][0]
+        saved = first.post(f"/api/snapshots/{project['latest_id']}/simulate", json=DNS)
+        assert saved.status_code == 201
+        run = saved.json()
+        assert set(run["report"]["regressions"]) == {"lab-a-dns", "lab-b-dns"}
+        assert run["report"]["diff"]
+    with TestClient(app) as second:
+        assert second.get("/api/projects").json() == {"items": [project], "total": 1}
+        assert second.get(f"/api/simulations/{run['id']}").json() == run
+
+
+def test_openapi_describes_endpoints(client):
+    schema = client.get("/openapi.json").json()
+    assert "Topology" in schema["components"]["schemas"]
+    assert "Failure" in schema["components"]["schemas"]
+    post = schema["paths"]["/api/snapshots/{snapshot_id}/simulate"]["post"]
+    assert {"201", "404", "422"} <= post["responses"].keys()
+
+
+def test_compare_rollback_and_branch_history(client, baseline):
+    first = baseline["id"]
+    root = f"/api/projects/{baseline['project_id']}/snapshots"
+    candidate = client.post(f"/api/snapshots/{first}/simulate", json=DNS).json()
+    assert client.get(f"/api/snapshots/{first}").json() == baseline
+    assert client.get(root).json()["total"] == 1
+    changed = {"name": "No DNS", "parent_id": first, "topology": candidate["topology"]}
+    response = client.post(root, json=changed)
+    assert response.status_code == 201
+    second = response.json()["id"]
+    report = client.get(f"/api/compare?before={first}&after={second}").json()
+    assert report == candidate["report"]
+    assert report["before"] == baseline["analysis"]
+    preview = client.get(f"/api/snapshots/{second}/rollback?target={first}").json()
+    assert set(preview["report"]["recoveries"]) == set(report["regressions"])
+    assert preview["topology"] == baseline["topology"]
+    assert client.get(root).json()["total"] == 2
+    branch = client.post(
+        root, json={**changed, "name": "Branch", "topology": preview["topology"]}
+    )
+    assert branch.json()["parent_id"] == first
+    history = client.get(root + "?limit=1&offset=1").json()
+    assert history["total"] == 3 and history["items"][0]["id"] == second
+    project = client.get("/api/projects").json()["items"][0]
+    assert project["latest_id"] == branch.json()["id"]
+    assert client.get(f"/api/snapshots/{second}").json() == response.json()
+
+
+def test_project_boundaries_and_conflicts(client, baseline):
+    body = {"name": "  New Lab  ", "topology": baseline["topology"]}
+    created = client.post("/api/projects", json=body)
+    assert created.status_code == 201
+    project = created.json()
+    assert project["name"] == "New Lab"
+    assert (
+        client.post("/api/projects", json={**body, "name": "New Lab"}).status_code
+        == 409
+    )
+    assert client.get("/api/projects?limit=1").json() == {
+        "items": [project],
+        "total": 2,
+    }
+    first = baseline["id"]
+    other = project["latest_id"]
+    root = f"/api/projects/{project['id']}"
+    rejected = client.post(root + "/snapshots", json={**body, "parent_id": first})
+    assert rejected.status_code == 409
+    assert client.get(root + "/snapshots").json()["total"] == 1
+    assert client.get(f"/api/compare?before={first}&after={other}").status_code == 409
+    assert (
+        client.get(f"/api/snapshots/{first}/rollback?target={other}").status_code == 409
+    )
+    assert client.post(f"/api/snapshots/{first}/simulate", json=DNS).status_code == 201
+    assert client.get(root + "/simulations").json() == {"total": 0, "items": []}
+
+
+def test_paginate_simulations(client, baseline):
+    path = f"/api/snapshots/{baseline['id']}/simulate"
+    runs = [client.post(path, json=DNS).json() for _ in range(2)]
+    root = f"/api/projects/{baseline['project_id']}/simulations"
+    page = client.get(root + "?limit=1").json()
+    assert page["total"] == 2 and page["items"][0]["id"] == runs[-1]["id"]
+    assert "topology" not in page["items"][0]
+    assert client.get(root + "?offset=2").json() == {"items": [], "total": 2}
+
+
+def test_report_write_error_rolls_back_simulation(client, baseline):
+    def fail_insert(*_args):
+        raise SQLAlchemyError("forced report storage error")
+
+    event.listen(Report, "before_insert", fail_insert)
+    try:
+        response = client.post(f"/api/snapshots/{baseline['id']}/simulate", json=DNS)
+    finally:
+        event.remove(Report, "before_insert", fail_insert)
+    assert response.status_code == 503
+    assert "forced" not in response.text
+    with Session(app.state.engine) as db:
+        for table in (Simulation, Report):
+            assert db.scalar(select(func.count()).select_from(table)) == 0
+
+
+def test_validation_errors_and_missing_resources(client, baseline):
+    for url in (
+        "/api/projects?limit=101",
+        "/api/projects?offset=-1",
+        "/api/snapshots/0",
+    ):
+        assert client.get(url).status_code == 422
+    for url in (
+        "/api/snapshots/999",
+        "/api/projects/999/snapshots",
+        "/api/simulations/999",
+    ):
+        assert client.get(url).status_code == 404
+    bad = baseline["topology"]
+    bad["links"][0]["a"] = "typo:missing"
+    rejected = client.post("/api/projects", json={"name": "Invalid", "topology": bad})
+    assert rejected.status_code == 422
+    assert "link" in rejected.json()["detail"].lower()
+    simulate = f"/api/snapshots/{baseline['id']}/simulate"
+    for failure in (
+        {"kind": "router", "target": "missing"},
+        {"kind": "unknown", "target": "dns"},
+    ):
+        response = client.post(simulate, json=failure)
+        assert response.status_code == 422 and response.json()["detail"]
+    assert (
+        client.get(f"/api/projects/{baseline['project_id']}/simulations").json()[
+            "total"
+        ]
+        == 0
+    )

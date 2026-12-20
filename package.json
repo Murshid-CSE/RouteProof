@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "name": "routeproof-browser-tests",
+  "scripts": {"test":"playwright test"},
+  "devDependencies":{"@playwright/test":"^1.56.1"}
+}

@@ -1,0 +1,24 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Trace a VLAN failure",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "routeproof",
+      "args": ["examples/campus.json", "--fail", "vlan", "core:primary"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "API with local SQLite (migrate first)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": ["routeproof.api:app", "--port", "8001"],
+      "env": {"DATABASE_URL":"sqlite:///./routeproof.db"},
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    }
+  ]
+}

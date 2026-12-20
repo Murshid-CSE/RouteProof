@@ -1,0 +1,351 @@
+{
+  "$defs": {
+    "Check": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,47}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 96,
+          "minLength": 1,
+          "pattern": "^[^\\x00]+$",
+          "title": "Label",
+          "type": "string"
+        },
+        "source": {
+          "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,47}$",
+          "title": "Source",
+          "type": "string"
+        },
+        "destination": {
+          "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,47}$",
+          "title": "Destination",
+          "type": "string"
+        },
+        "service": {
+          "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,47}$",
+          "title": "Service",
+          "type": "string"
+        },
+        "expect": {
+          "enum": [
+            "permit",
+            "deny"
+          ],
+          "title": "Expect",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "source",
+        "destination",
+        "service",
+        "expect"
+      ],
+      "title": "Check",
+      "type": "object"
+    },
+    "Device": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,47}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 96,
+          "minLength": 1,
+          "pattern": "^[^\\x00]+$",
+          "title": "Label",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "endpoint",
+            "switch",
+            "router"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "up": {
+          "default": true,
+          "title": "Up",
+          "type": "boolean"
+        },
+        "interfaces": {
+          "items": {
+            "$ref": "#/$defs/Interface"
+          },
+          "maxItems": 2048,
+          "minItems": 1,
+          "title": "Interfaces",
+          "type": "array"
+        },
+        "routes": {
+          "items": {
+            "$ref": "#/$defs/Route"
+          },
+          "maxItems": 4096,
+          "title": "Routes",
+          "type": "array"
+        },
+        "services": {
+          "items": {
+            "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,47}$",
+            "type": "string"
+          },
+          "title": "Services",
+          "type": "array"
+        },
+        "x": {
+          "anyOf": [
+            {
+              "maximum": 1000000,
+              "minimum": -1000000,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "X"
+        },
+        "y": {
+          "anyOf": [
+            {
+              "maximum": 1000000,
+              "minimum": -1000000,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Y"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "kind",
+        "interfaces"
+      ],
+      "title": "Device",
+      "type": "object"
+    },
+    "Interface": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,47}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "ip": {
+          "anyOf": [
+            {
+              "format": "ipv4interface",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ip"
+        },
+        "vlan": {
+          "default": 1,
+          "maximum": 4094,
+          "minimum": 1,
+          "title": "Vlan",
+          "type": "integer"
+        },
+        "up": {
+          "default": true,
+          "title": "Up",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Interface",
+      "type": "object"
+    },
+    "Link": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,47}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "a": {
+          "maxLength": 97,
+          "title": "A",
+          "type": "string"
+        },
+        "b": {
+          "maxLength": 97,
+          "title": "B",
+          "type": "string"
+        },
+        "up": {
+          "default": true,
+          "title": "Up",
+          "type": "boolean"
+        },
+        "cost": {
+          "default": 1,
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Cost",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "a",
+        "b"
+      ],
+      "title": "Link",
+      "type": "object"
+    },
+    "Route": {
+      "additionalProperties": false,
+      "properties": {
+        "prefix": {
+          "format": "ipv4network",
+          "title": "Prefix",
+          "type": "string"
+        },
+        "port": {
+          "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,47}$",
+          "title": "Port",
+          "type": "string"
+        },
+        "via": {
+          "format": "ipv4",
+          "title": "Via",
+          "type": "string"
+        },
+        "metric": {
+          "default": 1,
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Metric",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "prefix",
+        "port",
+        "via"
+      ],
+      "title": "Route",
+      "type": "object"
+    },
+    "Rule": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,47}$",
+          "title": "At",
+          "type": "string"
+        },
+        "source": {
+          "default": "0.0.0.0/0",
+          "format": "ipv4network",
+          "title": "Source",
+          "type": "string"
+        },
+        "destination": {
+          "default": "0.0.0.0/0",
+          "format": "ipv4network",
+          "title": "Destination",
+          "type": "string"
+        },
+        "service": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,47}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Service"
+        },
+        "action": {
+          "enum": [
+            "permit",
+            "deny"
+          ],
+          "title": "Action",
+          "type": "string"
+        }
+      },
+      "required": [
+        "at",
+        "action"
+      ],
+      "title": "Rule",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "devices": {
+      "items": {
+        "$ref": "#/$defs/Device"
+      },
+      "maxItems": 4096,
+      "minItems": 1,
+      "title": "Devices",
+      "type": "array"
+    },
+    "links": {
+      "items": {
+        "$ref": "#/$defs/Link"
+      },
+      "maxItems": 8192,
+      "title": "Links",
+      "type": "array"
+    },
+    "rules": {
+      "items": {
+        "$ref": "#/$defs/Rule"
+      },
+      "maxItems": 4096,
+      "title": "Rules",
+      "type": "array"
+    },
+    "checks": {
+      "items": {
+        "$ref": "#/$defs/Check"
+      },
+      "maxItems": 1024,
+      "title": "Checks",
+      "type": "array"
+    }
+  },
+  "required": [
+    "devices",
+    "links",
+    "checks"
+  ],
+  "title": "Topology",
+  "type": "object"
+}

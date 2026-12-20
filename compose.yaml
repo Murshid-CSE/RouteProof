@@ -1,0 +1,30 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: routeproof
+      POSTGRES_USER: routeproof
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-routeproof_lab}
+    volumes:
+      - routeproof_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "routeproof", "-d", "routeproof"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:${APP_PORT:-8000}:8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg://routeproof:${POSTGRES_PASSWORD:-routeproof_lab}@db:5432/routeproof
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:8000/api/health',timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+volumes:
+  routeproof_data:

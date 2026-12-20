@@ -1,0 +1,102 @@
+# Setup, local deployment and troubleshooting
+
+Use a trusted development computer. The operator owns the database. The analyzer takes only offline lab models. The Compose app uses loopback on the host. There is no access control for sharing this service over a network.
+
+## Docker Desktop on Windows or WSL2
+
+Use Linux containers. In Windows, open Docker Desktop and wait for its engine. If running commands inside Ubuntu, enable integration with that distribution. Extract the project to a local folder and open the directory that contains compose.yaml. Use PowerShell or the Ubuntu terminal. Internet access is needed to fetch any missing images and packages during the first build.
+
+```text
+docker compose up --build -d --wait
+```
+
+Visit [the app](http://127.0.0.1:8000), [health](http://127.0.0.1:8000/api/health), [API documentation](http://127.0.0.1:8000/docs) and [OpenAPI](http://127.0.0.1:8000/openapi.json). Swagger UI uses external documentation assets. The compiled dashboard uses local assets. The initial migration runs on startup, then the app seeds an empty store. Swagger and the dashboard share the same local API.
+
+```text
+docker compose ps
+docker compose logs --tail 100 app db
+docker compose exec app python -m alembic current
+docker compose exec app python -m routeproof examples/campus.json --fail link Primary
+docker compose down
+```
+
+The final command stops the app and database. The named PostgreSQL volume survives. To restart without a source change use `docker compose up -d --wait`. After edits use the build command again. Avoid removing volumes if you need your history.
+
+### Configuration
+
+Compose works with built-in demo defaults. To customize, copy .env.example to .env in the repository root before first launch. Change APP_PORT if 8000 is in use. A POSTGRES_PASSWORD override must be URL-safe because Compose interpolates it into a connection URL. The initialization value is used when the volume is created. Editing the file later does not rotate an existing database password. PostgreSQL has no published host port in the supplied configuration. The app uses db:5432 over the internal Compose network.
+
+| Variable | Used by | Purpose |
+|---|---|---|
+| APP_PORT | Compose | Host port, defaults to 8000 |
+| POSTGRES_PASSWORD | Compose | Local lab credential for initial database and app connection |
+| DATABASE_URL | Python API and Alembic | SQLAlchemy URL. Defaults to sqlite:///./routeproof.db outside Compose |
+| TEST_DATABASE_URL | Pytest | Optional dedicated PostgreSQL test database with schema creation rights |
+| RP_PYTHON | Playwright | Python executable to start the isolated test server. Defaults to python on PATH |
+| RP_SCREENSHOTS | Browser tests | Any nonempty value refreshes the three README screenshots |
+
+## Without Docker
+
+Use Python 3.11 and Node 24 with npm for the tested development setup. In a fresh folder run `python demo.py` on Windows or `python3 demo.py` in Ubuntu. The launcher prepares .venv, installs development dependencies, rebuilds web assets, selects a separate local SQLite database, migrates it and starts the server on port 8000. Stop Compose first if it owns that port. The launcher installs dependencies on each run. On Ubuntu the matching Python venv package must be installed.
+
+For development, choose one operating system per checkout. Windows and Linux virtual environments and native Node dependencies are different. In Ubuntu prefer a checkout under the Linux home directory. For Windows use PowerShell. You can avoid activation scripts with the explicit interpreter paths below.
+
+| Task | PowerShell | Ubuntu |
+|---|---|---|
+| Create venv | `python -m venv .venv` | `python3 -m venv .venv` |
+| Use it | `.venv\Scripts\Activate.ps1` | `source .venv/bin/activate` |
+| Explicit interpreter | `.venv\Scripts\python.exe` | `.venv/bin/python` |
+
+Run from the repository root with the selected environment active. Leave DATABASE_URL unset for SQLite. For your own local PostgreSQL, provision a dedicated database and set the URL in the shell used by both migration and server. See [database options](API.md).
+
+```text
+python -m pip install -r requirements-dev.txt -c requirements.lock
+npm ci --prefix web
+npm run build --prefix web
+python -m alembic upgrade head
+python -m uvicorn routeproof.api:app --reload
+```
+
+After the first build the last command is sufficient for backend work. For frontend edits start `npm run dev --prefix web` in a second terminal and open the local address Vite prints. Its /api proxy expects the backend on 127.0.0.1:8000. Avoid serving a stale production bundle while debugging CSS.
+
+## Backup and recovery
+
+Export the currently selected topology from **Versions → Export JSON**. Use **JSON report** for an individual experiment. An export contains neither every project nor a database backup. For complete PostgreSQL history, use a custom-format dump inside the database container and copy the file to the host. Choose a unique filename and keep it outside Git.
+
+```text
+docker compose exec -T db pg_dump -U routeproof -d routeproof -Fc -f /tmp/routeproof-lab.dump
+docker compose cp db:/tmp/routeproof-lab.dump ../routeproof-lab.dump
+```
+
+To rehearse recovery on the same local instance, restore into an unused database name. Leave the existing database in place.
+
+```text
+docker compose cp ../routeproof-lab.dump db:/tmp/routeproof-restore.dump
+docker compose exec -T db createdb -U routeproof rehearsal_restore
+docker compose exec -T db pg_restore --exit-on-error --no-owner -U routeproof -d rehearsal_restore /tmp/routeproof-restore.dump
+docker compose exec -T db psql -U routeproof -d rehearsal_restore -c "SELECT count(*) FROM snapshots"
+```
+
+For SQLite, stop the local server before copying routeproof.db. Before changing schema, test the migration and backup recovery in an isolated database. A network rollback preview reads snapshot JSON. Alembic downgrade changes storage structures and the initial downgrade drops the domain tables.
+
+## Troubleshooting
+
+| Symptom | Check and action |
+|---|---|
+| Docker pipe missing | Start Docker Desktop, select Linux containers and run `docker info`. In WSL check distribution integration. |
+| Port unavailable or Windows access error | Stop a previous local instance or choose an unused APP_PORT such as 8088 in .env. Recreate the Compose services and use that port. |
+| PowerShell prevents activation or npm.ps1 | Use the explicit interpreter from the table and npm.cmd or npx.cmd. No machine-wide policy change is needed. |
+| npm cannot install a native package | Use Node 24 and run npm ci in the target OS. For browser tests run npm ci at the repository root as well as inside web. |
+| Connection refused from app container | Check db health and app logs. Inside Compose the hostname is db. An existing volume may require its original password. |
+| Missing table or HTTP 503 | Check DATABASE_URL in the same shell, run `python -m alembic current`, then `python -m alembic upgrade head` on the intended lab database. |
+| /api/health works and / returns 404 | Build web first and restart FastAPI. It mounts the bundle at startup. |
+| 422 on import | Read detail, check case, unique addresses, device:port references, valid IPv4 CIDRs and supported keys. Start from the three-device fixture. |
+| Saved model seems outdated | Seeding only runs on an empty database. Import campus.json into a new project or snapshot. SQLite and Compose have separate histories. |
+| Physical graph connected, service fails | Open the check trace. Verify active egress, next-hop subnet, matching VLAN, ACL order, hosted service and independent reply. |
+| Backup failed to take over | Check whether the preferred egress still has carrier. A remote or VLAN fault leaves that route selected. |
+| Playwright cannot start | Free port 18766, build web, set RP_PYTHON to your venv interpreter and install the matching Chromium shell. |
+| CLI prints escaped characters | JSON escapes are valid. Pipe the output through ConvertFrom-Json or a JSON viewer. |
+
+## Operating assumptions
+
+The GitHub workflow runs on push or pull request after you choose to publish the repository. It does not deploy anything. For a future shared installation, design authentication, per-project authorization, resource and request limits, secret management, TLS, database permissions, monitoring and backup retention before exposing it. The supported deployment documented here is local.

@@ -1,0 +1,14 @@
+{
+  "devices": [
+    {"id":"pc","label":"Desk","kind":"endpoint",
+      "interfaces":[{"name":"nic","ip":"192.0.2.10/24","vlan":10}],
+      "routes":[{"prefix":"0.0.0.0/0","port":"nic","via":"192.0.2.1"}]},
+    {"id":"r","label":"Gateway","kind":"router",
+      "interfaces":[{"name":"left","ip":"192.0.2.1/24","vlan":10},{"name":"right","ip":"198.51.100.1/24","vlan":20}]},
+    {"id":"srv","label":"Resolver","kind":"endpoint","services":["dns"],
+      "interfaces":[{"name":"nic","ip":"198.51.100.53/24","vlan":20}],
+      "routes":[{"prefix":"192.0.2.0/24","port":"nic","via":"198.51.100.1"}]}
+  ],
+  "links":[{"id":"A","a":"pc:nic","b":"r:left"},{"id":"B","a":"srv:nic","b":"r:right"}],
+  "checks":[{"id":"q","label":"Desk DNS","source":"pc","destination":"srv","service":"dns","expect":"permit"}]
+}

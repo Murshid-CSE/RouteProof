@@ -1,0 +1,408 @@
+"""Local HTTP API and built React dashboard."""
+
+import logging
+from collections.abc import Iterator
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Annotated, Generic, TypeVar
+
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from .db import Project, Report, Simulation, Snapshot, make_engine
+from .engine import compare, evaluate, simulate
+from .models import Check, Failure, Model, Topology
+
+ROOT = Path(__file__).resolve().parents[1]
+log = logging.getLogger("uvicorn.error")
+Key = Annotated[int, Field(gt=0, le=2147483647)]
+T = TypeVar("T")
+
+
+class ProjectInput(Model):
+    name: str = Field(min_length=1, max_length=100, pattern=r"^[^\x00]+$")
+    topology: Topology
+
+
+class SnapshotInput(ProjectInput):
+    parent_id: Key
+
+
+class Page(BaseModel, Generic[T]):
+    items: list[T]
+    total: int
+
+
+class RecordView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    created_at: datetime
+
+    @field_validator("created_at")
+    @classmethod
+    def utc_time(cls, stamp: datetime) -> datetime:
+        # SQLite returns the stored UTC timestamp without a timezone.
+        return stamp.astimezone(UTC) if stamp.tzinfo else stamp.replace(tzinfo=UTC)
+
+
+class ProjectView(RecordView):
+    name: str
+    latest_id: int
+
+
+class Graph(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    components: list[list[str]]
+    bridges: list[list[str]]
+    articulations: list[str]
+    bfs: list[str]
+    dfs: list[str]
+    distances: dict[str, int]
+
+
+class Result(Check):
+    model_config = ConfigDict(extra="allow")
+    passed: bool
+    reason: str
+    fix: str
+    forward: list[str]
+    reverse: list[str]
+    forward_links: list[str]
+    reverse_links: list[str]
+    steps: list[str]
+
+
+class Analysis(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    graph: Graph
+    checks: list[Result]
+
+
+class Comparison(BaseModel):
+    model_config = ConfigDict(extra="allow")
+    before: Analysis
+    after: Analysis
+    diff: list[str]
+    regressions: list[str]
+    recoveries: list[str]
+    rerouted: list[str]
+    added: list[str]
+    removed: list[str]
+
+
+class Preview(BaseModel):
+    topology: Topology
+    report: Comparison
+
+
+class SnapshotSummary(RecordView):
+    project_id: int
+    name: str
+    parent_id: int | None
+
+
+class SnapshotView(SnapshotSummary):
+    topology: Topology
+    analysis: Analysis
+
+
+class RunSummary(RecordView):
+    snapshot_id: int
+    failure: Failure
+
+
+class RunView(RunSummary, Preview):
+    pass
+
+
+class Error(BaseModel):
+    detail: str
+
+
+def add_project(db: Session, name: str, topology: Topology) -> ProjectView:
+    project = Project(name=name)
+    db.add(project)
+    db.flush()
+    baseline = Snapshot(
+        project_id=project.id,
+        name="Baseline",
+        topology=topology.model_dump(mode="json"),
+    )
+    db.add(baseline)
+    db.flush()
+    return ProjectView(
+        id=project.id, created_at=project.created_at, name=name, latest_id=baseline.id
+    )
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    engine = make_engine()
+    app.state.engine = engine
+    try:
+        with Session(engine) as db:
+            if db.scalar(select(Project.id).limit(1)) is None:
+                sample = Topology.model_validate_json(
+                    (ROOT / "examples/campus.json").read_bytes()
+                )
+                try:
+                    add_project(db, "Meridian Campus", sample)
+                    db.commit()
+                    log.info("Created Meridian Campus baseline")
+                except IntegrityError:
+                    # Concurrent workers may have observed the same empty database.
+                    db.rollback()
+                    if not db.scalar(
+                        select(Project.id).where(Project.name == "Meridian Campus")
+                    ):
+                        raise
+        yield
+    finally:
+        engine.dispose()
+
+
+app = FastAPI(
+    title="RouteProof",
+    version="1.0.0",
+    description="Analyze synthetic IPv4 topologies and compare immutable lab snapshots.",
+    lifespan=lifespan,
+)
+api = APIRouter(
+    prefix="/api",
+    responses={
+        404: {"model": Error, "description": "Record missing"},
+        409: {"model": Error, "description": "Project name or ownership conflict"},
+        422: {"model": Error, "description": "Invalid input or failure target"},
+        503: {"model": Error, "description": "Database unavailable"},
+    },
+)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(_request: Request, exc: RequestValidationError):
+    messages = []
+    for error in exc.errors()[:5]:
+        path = ".".join(map(str, error["loc"]))
+        messages.append(f"{path} — {error['msg']}")
+    return JSONResponse(status_code=422, content={"detail": " | ".join(messages)})
+
+
+@app.exception_handler(SQLAlchemyError)
+async def database_error(_request: Request, exc: SQLAlchemyError):
+    log.error("Database operation failed (%s)", type(exc).__name__)
+    return JSONResponse(status_code=503, content={"detail": "Database unavailable."})
+
+
+def session(request: Request) -> Iterator[Session]:
+    # Closing an uncommitted session rolls back the whole request.
+    with Session(request.app.state.engine, expire_on_commit=False) as db:
+        yield db
+
+
+Database = Annotated[Session, Depends(session)]
+
+
+class Pagination:
+    def __init__(
+        self,
+        limit: Annotated[int, Query(ge=1, le=100)] = 50,
+        offset: Annotated[int, Query(ge=0, le=2147483647)] = 0,
+    ):
+        self.limit = limit
+        self.offset = offset
+
+    def read(self, db, query):
+        count = select(func.count()).select_from(query.order_by(None).subquery())
+        return {
+            "total": db.scalar(count),
+            "items": db.execute(query.limit(self.limit).offset(self.offset))
+            .mappings()
+            .all(),
+        }
+
+
+Paging = Annotated[Pagination, Depends()]
+
+
+def lookup(db: Session, model: type[T], key: int) -> T:
+    row = db.get(model, key)
+    if row is None:
+        raise HTTPException(404, f"{model.__name__} {key} does not exist.")
+    return row
+
+
+def owned_snapshot(db: Session, key: int, project_id: int) -> Snapshot:
+    row = lookup(db, Snapshot, key)
+    if row.project_id != project_id:
+        raise HTTPException(409, "Select snapshots from the same project.")
+    return row
+
+
+def details(row: Snapshot) -> SnapshotView:
+    topology = Topology.model_validate(row.topology)
+    return SnapshotView(
+        **SnapshotSummary.model_validate(row).model_dump(),
+        topology=topology,
+        analysis=evaluate(topology),
+    )
+
+
+@api.get("/health", tags=["System"])
+def health(db: Database) -> dict[str, str]:
+    """Check connectivity to the migrated project table."""
+    db.scalar(select(Project.id).limit(1))
+    return {"status": "ok"}
+
+
+@api.get("/projects", tags=["Projects"])
+def projects(db: Database, page: Paging) -> Page[ProjectView]:
+    """List projects with the highest snapshot ID in each history."""
+    latest = select(func.max(Snapshot.id)).where(Snapshot.project_id == Project.id)
+    query = select(
+        Project.id,
+        Project.name,
+        Project.created_at,
+        latest.scalar_subquery().label("latest_id"),
+    ).order_by(Project.id.desc())
+    return page.read(db, query)
+
+
+@api.post("/projects", status_code=201, tags=["Projects"])
+def create_project(body: ProjectInput, db: Database) -> ProjectView:
+    """Create a project with its initial baseline in one transaction."""
+    try:
+        project = add_project(db, body.name, body.topology)
+        db.commit()
+    except IntegrityError as exc:
+        raise HTTPException(409, "A project with that name already exists.") from exc
+    log.info("Created project %d with baseline %d", project.id, project.latest_id)
+    return project
+
+
+@api.get("/projects/{project_id}/snapshots", tags=["Snapshots"])
+def snapshots(project_id: Key, db: Database, page: Paging) -> Page[SnapshotSummary]:
+    """List snapshot metadata in descending ID order."""
+    lookup(db, Project, project_id)
+    query = (
+        select(
+            Snapshot.id,
+            Snapshot.created_at,
+            Snapshot.name,
+            Snapshot.project_id,
+            Snapshot.parent_id,
+        )
+        .where(Snapshot.project_id == project_id)
+        .order_by(Snapshot.id.desc())
+    )
+    return page.read(db, query)
+
+
+@api.post("/projects/{project_id}/snapshots", status_code=201, tags=["Snapshots"])
+def save_snapshot(project_id: Key, body: SnapshotInput, db: Database) -> SnapshotView:
+    """Append a snapshot. A previous version can have multiple children."""
+    lookup(db, Project, project_id)
+    owned_snapshot(db, body.parent_id, project_id)
+    row = Snapshot(project_id=project_id, **body.model_dump(mode="json"))
+    db.add(row)
+    db.flush()
+    response = details(row)
+    db.commit()
+    log.info("Saved snapshot %d under %d", row.id, row.parent_id)
+    return response
+
+
+@api.get("/snapshots/{snapshot_id}", tags=["Snapshots"])
+def snapshot(snapshot_id: Key, db: Database) -> SnapshotView:
+    """Evaluate a stored topology with the current analysis engine."""
+    return details(lookup(db, Snapshot, snapshot_id))
+
+
+def preview(db: Session, before: int, after: int) -> Preview:
+    base = lookup(db, Snapshot, before)
+    candidate = owned_snapshot(db, after, base.project_id)
+    topology = Topology.model_validate(candidate.topology)
+    return Preview(
+        topology=topology,
+        report=compare(Topology.model_validate(base.topology), topology),
+    )
+
+
+@api.get("/compare", tags=["Snapshots"])
+def compare_snapshots(before: Key, after: Key, db: Database) -> Comparison:
+    """Compare two saved versions in one project without changing either."""
+    return preview(db, before, after).report
+
+
+@api.get("/snapshots/{snapshot_id}/rollback", tags=["Snapshots"])
+def rollback(snapshot_id: Key, target: Key, db: Database) -> Preview:
+    """Preview restoring a target version. No history is written."""
+    return preview(db, snapshot_id, target)
+
+
+@api.post("/snapshots/{snapshot_id}/simulate", status_code=201, tags=["Simulations"])
+def run_simulation(snapshot_id: Key, body: Failure, db: Database) -> RunView:
+    """Apply a fault to a copy. Save its outcome and report atomically."""
+    base = Topology.model_validate(lookup(db, Snapshot, snapshot_id).topology)
+    try:
+        changed = simulate(base, body)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    comparison = Comparison.model_validate(compare(base, changed))
+    row = Simulation(
+        snapshot_id=snapshot_id,
+        failure=body.model_dump(mode="json"),
+        topology=changed.model_dump(mode="json"),
+    )
+    db.add(row)
+    db.flush()
+    db.add(Report(simulation_id=row.id, result=comparison.model_dump(mode="json")))
+    db.commit()
+    log.info("Saved %s simulation %d on snapshot %d", body.kind, row.id, snapshot_id)
+    return RunView(
+        **RunSummary.model_validate(row).model_dump(),
+        topology=changed,
+        report=comparison,
+    )
+
+
+@api.get("/projects/{project_id}/simulations", tags=["Simulations"])
+def simulations(project_id: Key, db: Database, page: Paging) -> Page[RunSummary]:
+    """List simulation metadata for every branch of a project."""
+    lookup(db, Project, project_id)
+    query = (
+        select(
+            Simulation.id,
+            Simulation.created_at,
+            Simulation.snapshot_id,
+            Simulation.failure,
+        )
+        .join(Snapshot, Simulation.snapshot_id == Snapshot.id)
+        .where(Snapshot.project_id == project_id)
+        .order_by(Simulation.id.desc())
+    )
+    return page.read(db, query)
+
+
+@api.get("/simulations/{simulation_id}", tags=["Simulations"])
+def simulation(simulation_id: Key, db: Database) -> RunView:
+    """Read the original saved outcome and report without rerunning the engine."""
+    row = lookup(db, Simulation, simulation_id)
+    report = lookup(db, Report, simulation_id)
+    return RunView(
+        **RunSummary.model_validate(row).model_dump(),
+        topology=row.topology,
+        report=report.result,
+    )
+
+
+app.include_router(api)
+dist = ROOT / "web/dist"
+if (dist / "index.html").is_file():
+    app.mount("/", StaticFiles(directory=dist, html=True), name="dashboard")
