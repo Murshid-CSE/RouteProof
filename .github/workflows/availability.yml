@@ -1,0 +1,47 @@
+name: RouteProof availability alerts
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+    inputs:
+      verify_backup:
+        description: 'Also run the full smoke test directly against Render'
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/availability.yml'
+      - 'scripts/monitor_origins.sh'
+      - 'edge/cloudflare-worker.js'
+      - 'edge/cloudflare-worker.test.mjs'
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: routeproof-origin-monitor
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: github.event_name == 'push'
+        with:
+          node-version: 24
+      - name: Check Worker behavior
+        if: github.event_name == 'push'
+        run: node --test edge/cloudflare-worker.test.mjs
+      - name: Monitor the public origin and assign incidents
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/monitor_origins.sh
+      - name: Verify backup directly
+        if: github.event_name == 'push' || inputs.verify_backup == true
+        env:
+          ROUTEPROOF_LIVE_URL: https://routeproof-murshid.onrender.com
+        run: python3 -m scripts.check_live
