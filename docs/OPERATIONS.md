@@ -99,6 +99,8 @@ For SQLite, stop the local server before copying routeproof.db. Before changing 
 
 ## Public portfolio demo on Render
 
+RouteProof can also run on Vercel. The Vercel build uses the root `pyproject.toml`, `vercel.json` and FastAPI entrypoint. The React assets are built by Vite and exposed to the CDN. Each Python function instance seeds its own temporary SQLite database with the same three public snapshots, so it needs no external database or persistent volume. The existing local and Render deployments continue to use their own database settings. Function cold starts remain possible on Vercel.
+
 Create a Docker web service for the repository. Use the root Dockerfile, the Free plan and the HTTP health check `/api/health`. Render serves the bundled dashboard and FastAPI under one HTTPS address. The image listens on the assigned `PORT` and allows the service's exact Render hostname.
 
 Set `ROUTEPROOF_PUBLIC_DEMO=1` and `DATABASE_URL=sqlite:////tmp/routeproof-demo.db`. The application seeds only the synthetic Meridian Campus baseline and two sample versions in this dedicated instance database. Simulation previews and fault rehearsal evaluate the real Python engine. Comparing versions and previewing a rollback work with the supplied snapshots. Report history lives in each browser tab, and visitors can download reports before leaving. Project creation, snapshot creation and persistent simulation writes are disabled in the hosted demo.

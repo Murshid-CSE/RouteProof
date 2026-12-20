@@ -24,8 +24,8 @@ def database_url() -> str:
     return value
 
 
-def make_engine() -> Engine:
-    url = make_url(database_url())
+def make_engine(url_override: str | None = None) -> Engine:
+    url = make_url(url_override or database_url())
     sqlite = url.get_backend_name() == "sqlite"
     engine = create_engine(
         url,

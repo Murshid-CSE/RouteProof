@@ -1,0 +1,9 @@
+[tool.vercel]
+entrypoint = "routeproof.api:app"
+
+[tool.vercel.scripts]
+build = "npm ci --prefix web --no-audit --no-fund && npm run build --prefix web"
+
+[tool.vercel.fastapi.static]
+# The bundled dashboard contains only public assets.
+cdn = true

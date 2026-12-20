@@ -12,3 +12,4 @@ playwright-report/
 .ruff_cache/
 .coverage
 .DS_Store
+.vercel/

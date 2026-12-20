@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "routeproof/api.py": {
+      "maxDuration": 30,
+      "excludeFiles": "{tests/**,e2e/**,benchmarks/**,docs/**,web/node_modules/**,node_modules/**}"
+    }
+  }
+}

@@ -274,7 +274,7 @@ def test_oversized_or_non_json_writes_are_rejected(client, baseline):
 
 
 def test_public_demo_allows_previews_without_shared_writes(migrated, monkeypatch):
-    monkeypatch.setattr(app.state, "public_demo", True)
+    monkeypatch.setitem(app.state._state, "public_demo", True)
     with TestClient(app, base_url=LOCAL_URL) as http:
         assert http.get("/api/capabilities").json() == {"public_demo": True}
         project = http.get("/api/projects").json()["items"][0]
@@ -304,3 +304,20 @@ def test_public_demo_allows_previews_without_shared_writes(migrated, monkeypatch
         assert http.get(root + "/simulations").json()["total"] == 0
         assert http.get("/api/projects").json()["total"] == 1
         assert http.get(root + "/snapshots").json()["total"] == 3
+
+
+def test_serverless_demo_seeds_each_instance_without_a_database(monkeypatch):
+    monkeypatch.setitem(app.state._state, "public_demo", True)
+    monkeypatch.setitem(app.state._state, "serverless_demo", True)
+    # The Vercel demo must not require a configured database or migrations.
+    monkeypatch.setenv("DATABASE_URL", "invalid://")
+    for _ in range(2):
+        with TestClient(app, base_url=LOCAL_URL) as http:
+            assert http.get("/api/health").json() == {"status": "ok"}
+            project = http.get("/api/projects").json()["items"][0]
+            assert project["id"] == 1
+            assert http.get("/api/projects/1/snapshots").json()["total"] == 3
+            trial = http.post("/api/snapshots/1/simulate-preview", json=DNS)
+            assert trial.status_code == 200
+            assert len(trial.json()["report"]["regressions"]) == 2
+            assert http.post("/api/snapshots/1/simulate", json=DNS).status_code == 403

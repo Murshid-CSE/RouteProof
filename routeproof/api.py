@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from itertools import islice
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Annotated, Generic, TypeVar
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
@@ -22,7 +23,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import __version__
 from .audit import rehearse, scenarios
-from .db import Project, Report, Simulation, Snapshot, make_engine
+from .db import Base, Project, Report, Simulation, Snapshot, make_engine
 from .engine import compare, evaluate, simulate
 from .http import JSONWrites
 from .models import Check, Failure, Model, Topology
@@ -170,9 +171,22 @@ def add_project(db: Session, name: str, topology: Topology) -> ProjectView:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    engine = make_engine()
+    # A Vercel invocation must not depend on a persistent shared filesystem.
+    # A fresh database is safe here because the public fixture is read-only.
+    temporary_db = (
+        TemporaryDirectory(prefix="routeproof-demo-")
+        if app.state.serverless_demo
+        else None
+    )
+    engine = make_engine(
+        f"sqlite:///{Path(temporary_db.name, 'campus.db').as_posix()}"
+        if temporary_db
+        else None
+    )
     app.state.engine = engine
     try:
+        if temporary_db:
+            Base.metadata.create_all(engine)
         with Session(engine) as db:
             if db.scalar(select(Project.id).limit(1)) is None:
                 sample = Topology.model_validate_json(
@@ -213,6 +227,8 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         engine.dispose()
+        if temporary_db:
+            temporary_db.cleanup()
 
 
 app = FastAPI(
@@ -222,11 +238,21 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.add_middleware(JSONWrites)
-app.state.public_demo = os.getenv("ROUTEPROOF_PUBLIC_DEMO") == "1"
+app.state.serverless_demo = os.getenv("VERCEL") == "1"
+app.state.public_demo = (
+    app.state.serverless_demo or os.getenv("ROUTEPROOF_PUBLIC_DEMO") == "1"
+)
 allowed_hosts = ["localhost", "127.0.0.1"]
 render_host = os.getenv("RENDER_EXTERNAL_HOSTNAME", "")
 if app.state.public_demo and re.fullmatch(r"[a-z0-9-]+\.onrender\.com", render_host):
     allowed_hosts.append(render_host)
+if app.state.serverless_demo:
+    for hostname in (
+        os.getenv("VERCEL_URL", ""),
+        os.getenv("VERCEL_PROJECT_PRODUCTION_URL", ""),
+    ):
+        if re.fullmatch(r"[a-z0-9-]+\.vercel\.app", hostname):
+            allowed_hosts.append(hostname)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
 api = APIRouter(
     prefix="/api",
