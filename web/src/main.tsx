@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import {
   ArrowLeft,
   Box,
+  ClipboardList,
   ChevronDown,
   CircleAlert,
   CircleCheck,
@@ -29,17 +30,31 @@ import {
   type Simulation,
   type Preview,
   type Report,
+  type RehearsalReport,
   type Topology,
   type Failure,
 } from './model'
-import { Checks, DeviceDetails, GraphDetails, Modal, Changes } from './Inspect'
+import {
+  Checks,
+  DeviceDetails,
+  GraphDetails,
+  Modal,
+  Changes,
+  Rehearsal,
+} from './Inspect'
 import { Editor, Simulator } from './Forms'
 import { Versions, Reports, versionName } from './History'
 const Network = lazy(() => import('./Network'))
 
 const tabs = { Topology: NetworkIcon, Versions: GitBranch, Reports: FileText }
 type Tab = keyof typeof tabs
-type Dialog = 'Simulate failure' | 'Graph analysis' | 'New project' | 'New snapshot' | Device
+type Dialog =
+  | 'Simulate failure'
+  | 'Graph analysis'
+  | 'New project'
+  | 'New snapshot'
+  | 'Fault rehearsal'
+  | Device
 type Workspace = {
   projects: Project[]
   project: Project
@@ -64,16 +79,19 @@ function App() {
   const [modal, setModal] = useState<Dialog>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [rehearsal, setRehearsal] = useState<RehearsalReport>()
 
-  async function perform(action: () => Promise<void>) {
+  async function perform(action: () => Promise<void>, closeDialog = true) {
     if (busy) return
     setBusy(true)
     setError('')
     try {
       await action()
-      setModal(undefined)
+      if (closeDialog) setModal(undefined)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Request failed. Check the local API.')
+      setError(
+        e instanceof Error ? e.message : 'Request failed. Check the local API.',
+      )
     } finally {
       setBusy(false)
     }
@@ -90,7 +108,10 @@ function App() {
   async function loadProject(id?: number, snapshotId?: number) {
     const projects = await all<Project>('/projects')
     const project = projects.find((p) => p.id === id) ?? projects[0]
-    if (!project) throw new Error('No projects found. Restart the API to load the campus sample.')
+    if (!project)
+      throw new Error(
+        'No projects found. Restart the API to load the campus sample.',
+      )
     const base = '/projects/' + project.id
     const [versions, runs, snapshot] = await Promise.all([
       all<Version>(base + '/snapshots'),
@@ -111,7 +132,10 @@ function App() {
         {error ? (
           <>
             <p role="alert">{error}</p>
-            <button className="primary" onClick={() => perform(() => loadProject())}>
+            <button
+              className="primary"
+              onClick={() => perform(() => loadProject())}
+            >
               Retry
             </button>
           </>
@@ -127,30 +151,60 @@ function App() {
   const analysis = scenario?.report.after ?? snapshot.analysis
   const { checks, graph } = analysis
   const failed = checks.filter((c) => !c.passed)
-  const current = checks.find((c) => c.id === selected) ?? failed[0] ?? checks[0]
+  const current =
+    checks.find((c) => c.id === selected) ?? failed[0] ?? checks[0]
   const showVersion = (id: number) => perform(() => loadProject(project.id, id))
 
   function save(name: string, data: Topology) {
     void perform(async () => {
       if (modal === 'New project') {
-        const created = await request<Project>('/projects', { name, topology: data })
-        await loadProject(created.id)
-      } else {
-        const created = await request<Snapshot>('/projects/' + project.id + '/snapshots', {
+        const created = await request<Project>('/projects', {
           name,
           topology: data,
-          parent_id: snapshot.id,
         })
-        await loadProject(project.id, created.id)
+        await loadProject(created.id)
+      } else {
+        const created = await request<Snapshot>(
+          '/projects/' + project.id + '/snapshots',
+          {
+            name,
+            topology: data,
+            parent_id: snapshot.id,
+          },
+        )
+        const revisedProject = { ...project, latest_id: created.id }
+        setWorkspace({
+          ...active,
+          projects: projects.map((p) =>
+            p.id === project.id ? revisedProject : p,
+          ),
+          project: revisedProject,
+          versions: [created, ...versions],
+          snapshot: created,
+        })
+        display()
       }
     })
   }
   function simulate(failure: Failure) {
     void perform(async () => {
-      const run = await request<Simulation>('/snapshots/' + snapshot.id + '/simulate', failure)
+      const run = await request<Simulation>(
+        '/snapshots/' + snapshot.id + '/simulate',
+        failure,
+      )
       setWorkspace({ ...active, runs: [run, ...runs] })
       display(simulationView(run))
     })
+  }
+  function runRehearsal() {
+    void perform(async () => {
+      setRehearsal(
+        await request<RehearsalReport>(
+          '/snapshots/' + snapshot.id + '/rehearsal',
+        ),
+      )
+      setModal('Fault rehearsal')
+    }, false)
   }
   function openReport(item: HistoryItem) {
     void perform(async () => {
@@ -171,13 +225,22 @@ function App() {
         request<Snapshot>('/snapshots/' + after),
       ])
       setWorkspace({ ...active, snapshot: base })
-      display({ report, topology: target.topology, title: 'Compare #' + before + ' → #' + after })
+      display({
+        report,
+        topology: target.topology,
+        title: 'Compare #' + before + ' → #' + after,
+      })
     })
   }
   function rollback(to: number) {
     void perform(async () => {
-      const preview = await request<Preview>('/snapshots/' + snapshot.id + '/rollback?target=' + to)
-      display({ ...preview, title: 'Rollback preview · #' + snapshot.id + ' → #' + to })
+      const preview = await request<Preview>(
+        '/snapshots/' + snapshot.id + '/rollback?target=' + to,
+      )
+      display({
+        ...preview,
+        title: 'Rollback preview · #' + snapshot.id + ' → #' + to,
+      })
     })
   }
   function open(dialog?: Dialog) {
@@ -220,7 +283,9 @@ function App() {
               <select
                 value={project.id}
                 aria-label="Project"
-                onChange={(e) => perform(() => loadProject(Number(e.target.value)))}
+                onChange={(e) =>
+                  perform(() => loadProject(Number(e.target.value)))
+                }
               >
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -279,7 +344,10 @@ function App() {
                       <ArrowLeft size={16} />
                       Back to snapshot
                     </button>
-                    <button className="primary" onClick={() => open('New snapshot')}>
+                    <button
+                      className="primary"
+                      onClick={() => open('New snapshot')}
+                    >
                       <Save size={16} />
                       Save as snapshot
                     </button>
@@ -295,7 +363,10 @@ function App() {
                       >
                         {versions.map((v) => (
                           <option key={v.id} value={v.id}>
-                            {versions.some((other) => v.id !== other.id && v.name === other.name)
+                            {versions.some(
+                              (other) =>
+                                v.id !== other.id && v.name === other.name,
+                            )
                               ? versionName(v)
                               : v.name}
                           </option>
@@ -303,7 +374,17 @@ function App() {
                       </select>
                       <ChevronDown size={15} />
                     </label>
-                    <button className="primary" onClick={() => open('Simulate failure')}>
+                    <button
+                      className="secondary rehearse"
+                      onClick={runRehearsal}
+                    >
+                      <ClipboardList size={17} />
+                      Rehearse faults
+                    </button>
+                    <button
+                      className="primary"
+                      onClick={() => open('Simulate failure')}
+                    >
                       <FlaskConical size={17} />
                       Simulate failure
                     </button>
@@ -314,12 +395,14 @@ function App() {
             {scenario && (
               <div className="scenario">
                 <strong>
-                  {scenario.simulationId ? 'Simulation #' + scenario.simulationId : 'Preview'}
+                  {scenario.simulationId
+                    ? 'Simulation #' + scenario.simulationId
+                    : 'Preview'}
                 </strong>
                 <span>
                   {scenario.report.regressions.length} regressions ·{' '}
-                  {scenario.report.rerouted.length} rerouted · {scenario.report.recoveries.length}{' '}
-                  recoveries
+                  {scenario.report.rerouted.length} rerouted ·{' '}
+                  {scenario.report.recoveries.length} recoveries
                 </span>
                 <a href="#impact">View impact report ↓</a>
               </div>
@@ -333,6 +416,7 @@ function App() {
                 }
               >
                 <Network
+                  key={snapshot.id + ':' + (scenario?.title ?? 'baseline')}
                   topology={topology}
                   check={current}
                   failure={scenario?.failure}
@@ -377,7 +461,11 @@ function App() {
         <Modal
           title={typeof modal === 'string' ? modal : modal.label}
           close={() => open()}
-          large={modal === 'New project' || modal === 'New snapshot'}
+          large={
+            modal === 'New project' ||
+            modal === 'New snapshot' ||
+            modal === 'Fault rehearsal'
+          }
         >
           {warning}
           {busy && <p role="status">Processing…</p>}
@@ -388,8 +476,19 @@ function App() {
               <Simulator topology={topology} submit={simulate} />
             ) : modal === 'Graph analysis' ? (
               <GraphDetails graph={graph} topology={topology} />
+            ) : modal === 'Fault rehearsal' && rehearsal ? (
+              <Rehearsal
+                report={rehearsal}
+                snapshotId={snapshot.id}
+                checks={checks}
+                simulate={simulate}
+              />
             ) : (
-              <Editor project={modal === 'New project'} initial={topology} save={save} />
+              <Editor
+                project={modal === 'New project'}
+                initial={topology}
+                save={save}
+              />
             )}
           </div>
         </Modal>

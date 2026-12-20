@@ -1,7 +1,13 @@
 import { useState } from 'react'
 import { Download, FlaskConical, Save, Upload } from 'lucide-react'
 import { download } from './api'
-import { failures, targets, type Failure, type Kind, type Topology } from './model'
+import {
+  failures,
+  targets,
+  type Failure,
+  type Kind,
+  type Topology,
+} from './model'
 
 export function Simulator({
   topology,
@@ -20,7 +26,10 @@ export function Simulator({
         submit({ kind, target })
       }}
     >
-      <p>Apply one fault to a copy of this snapshot. The result will be saved in Reports.</p>
+      <p>
+        Apply one fault to a copy of this snapshot. The result will be saved in
+        Reports.
+      </p>
       <label>
         Failure type
         <select value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
@@ -41,7 +50,9 @@ export function Simulator({
           ))}
         </select>
       </label>
-      {!options.length && <p>No eligible targets. Select a different failure type.</p>}
+      {!options.length && (
+        <p>No eligible targets. Select a different failure type.</p>
+      )}
       <button className="primary" disabled={!options.length}>
         <FlaskConical size={17} />
         Run simulation
@@ -81,7 +92,9 @@ export function Editor({
           required
           maxLength={100}
           name="name"
-          placeholder={project ? 'e.g. Training lab' : 'e.g. Replace primary uplink'}
+          placeholder={
+            project ? 'e.g. Training lab' : 'e.g. Replace primary uplink'
+          }
         />
       </label>
       <div className="split">
@@ -97,12 +110,19 @@ export function Editor({
               onChange={async (e) => {
                 const file = e.target.files?.[0]
                 if (!file) return
+                if (file.size > 2 * 1024 * 1024) {
+                  setError('Choose a JSON file smaller than 2 MiB.')
+                  e.target.value = ''
+                  return
+                }
                 read(true)
                 setError('')
                 try {
                   setRaw(await file.text())
                 } catch {
-                  setError('Could not open this file. Choose a readable JSON file.')
+                  setError(
+                    'Could not open this file. Choose a readable JSON file.',
+                  )
                 } finally {
                   read(false)
                 }

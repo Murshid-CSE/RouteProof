@@ -1,6 +1,6 @@
 # Setup, local deployment and troubleshooting
 
-Use a trusted development computer. The operator owns the database. The analyzer takes only offline lab models. The Compose app uses loopback on the host. There is no access control for sharing this service over a network.
+Use a trusted development computer. The operator owns the database. The analyzer takes only offline lab models. The Compose app binds IPv4 loopback and accepts requests addressed to localhost or 127.0.0.1. There is no access control for sharing this service over a network.
 
 ## Docker Desktop on Windows or WSL2
 

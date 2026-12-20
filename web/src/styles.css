@@ -733,6 +733,28 @@ pre {
   font-size: 12px;
   margin-top: 4px;
 }
+.rehearsalRow {
+  padding: 12px 0;
+  margin: 0;
+  gap: 10px;
+}
+.rehearsalRow > div {
+  flex: 1 1 230px;
+}
+.rehearsalFilter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-weight: 600;
+}
+.rehearsalFilter select {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  color: inherit;
+}
 .empty {
   padding: 30px;
   color: var(--muted);
@@ -947,6 +969,10 @@ form .primary {
   }
   .title .actions > * {
     flex: 1;
+  }
+  .title .actions .rehearse {
+    order: 3;
+    flex-basis: 100%;
   }
   .picker select {
     max-width: 100%;

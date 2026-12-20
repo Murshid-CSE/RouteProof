@@ -19,6 +19,7 @@ from routeproof.db import Report, Simulation, database_url, make_engine
 
 ROOT = Path(__file__).resolve().parents[1]
 DNS = {"kind": "dns", "target": "dns"}
+LOCAL_URL = "http://127.0.0.1"
 
 
 @pytest.fixture
@@ -67,7 +68,7 @@ def migrated(isolated_db):
 
 @pytest.fixture
 def client(migrated):
-    with TestClient(app) as http:
+    with TestClient(app, base_url=LOCAL_URL) as http:
         yield http
 
 
@@ -88,7 +89,7 @@ def test_schema_upgrade_and_downgrade(migrated):
 
 
 def test_seed_once_and_restore_saved_report(migrated):
-    with TestClient(app) as first:
+    with TestClient(app, base_url=LOCAL_URL) as first:
         assert first.get("/api/health").json() == {"status": "ok"}
         project = first.get("/api/projects").json()["items"][0]
         saved = first.post(f"/api/snapshots/{project['latest_id']}/simulate", json=DNS)
@@ -96,7 +97,7 @@ def test_seed_once_and_restore_saved_report(migrated):
         run = saved.json()
         assert set(run["report"]["regressions"]) == {"lab-a-dns", "lab-b-dns"}
         assert run["report"]["diff"]
-    with TestClient(app) as second:
+    with TestClient(app, base_url=LOCAL_URL) as second:
         assert second.get("/api/projects").json() == {"items": [project], "total": 1}
         assert second.get(f"/api/simulations/{run['id']}").json() == run
 
@@ -222,3 +223,51 @@ def test_validation_errors_and_missing_resources(client, baseline):
         ]
         == 0
     )
+
+
+def test_rehearsal_ranks_faults_and_writes_no_history(client, baseline):
+    root = f"/api/snapshots/{baseline['id']}"
+    report = client.get(root + "/rehearsal").json()
+    assert report["passed"] == report["checks"] == 7
+    rows = report["scenarios"]
+    assert len(rows) == 64
+    assert len(rows[0]["regressions"]) == 7
+    primary = next(
+        row for row in rows if row["failure"] == {"kind": "link", "target": "Primary"}
+    )
+    assert primary["regressions"] == [] and len(primary["rerouted"]) == 5
+    assert (
+        client.get(f"/api/projects/{baseline['project_id']}/simulations").json()[
+            "total"
+        ]
+        == 0
+    )
+
+    saved = client.post(root + "/simulate", json=DNS).json()
+    path = f"/api/simulations/{saved['id']}"
+    assert saved["report"]["engine_version"] == report["engine_version"]
+    with Session(app.state.engine) as db:
+        legacy = db.get(Report, saved["id"])
+        legacy.result = {
+            k: v for k, v in legacy.result.items() if k != "engine_version"
+        }
+        db.commit()
+    assert client.get(path).json()["report"]["engine_version"] is None
+
+
+def test_oversized_or_non_json_writes_are_rejected(client, baseline):
+    from routeproof.http import MAX_JSON_BYTES
+
+    path = f"/api/snapshots/{baseline['id']}/simulate"
+    assert (
+        client.get("/api/health", headers={"Host": "example.invalid"}).status_code
+        == 400
+    )
+    rejected = client.post(
+        path,
+        content=b"x" * (MAX_JSON_BYTES + 1),
+        headers={"Content-Type": "application/json"},
+    )
+    assert rejected.status_code == 413
+    assert client.post(path, content='{"kind":"dns","target":"dns"}').status_code == 415
+    assert client.post(path, json=DNS).status_code == 201

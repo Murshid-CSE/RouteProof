@@ -4,6 +4,7 @@ import json
 from difflib import unified_diff
 from ipaddress import IPv4Interface
 
+from . import __version__
 from .forwarding import Network
 from .graph import analyze
 from .models import Failure, Topology
@@ -63,8 +64,21 @@ def lines(topology):
     ).splitlines()
 
 
+def attachments(topology: Topology) -> dict:
+    """A link ID can be reused after rewiring. Endpoint order is immaterial."""
+    return {link.id: tuple(sorted((link.a, link.b))) for link in topology.links}
+
+
+def path_signature(row, cables):
+    return tuple(
+        tuple((link, cables[link]) for link in row[field])
+        for field in ("forward_links", "reverse_links")
+    )
+
+
 def compare(before: Topology, after: Topology) -> dict:
     left, right = evaluate(before), evaluate(after)
+    left_cables, right_cables = attachments(before), attachments(after)
     first = {row["id"]: row for row in left["checks"]}
     last = {row["id"]: row for row in right["checks"]}
     # Reusing an ID for a different intent must not hide a removed requirement.
@@ -81,6 +95,7 @@ def compare(before: Topology, after: Topology) -> dict:
         return first[key]["passed"] == initially and last[key]["passed"] != initially
 
     return {
+        "engine_version": __version__,
         "before": left,
         "after": right,
         "diff": list(
@@ -95,8 +110,7 @@ def compare(before: Topology, after: Topology) -> dict:
             for k in stable
             if first[k]["passed"]
             and last[k]["passed"]
-            and any(
-                first[k][f] != last[k][f] for f in ("forward_links", "reverse_links")
-            )
+            and path_signature(first[k], left_cables)
+            != path_signature(last[k], right_cables)
         ),
     }

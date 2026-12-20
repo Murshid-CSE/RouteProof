@@ -67,21 +67,20 @@ class Network:
     def segment(self, start: str, target: str):
         """Resolve an exact neighbor port across live switches on one VLAN."""
         vlan = self.ports[start].vlan
+        target_error = self.carrier(target)
+        if target_error:
+            return [], target_error
+        if vlan != self.ports[target].vlan:
+            return [], f"VLAN mismatch between {start} and {target}"
         queue = deque([start])
         seen = set()
         parent = {start: None}
-        issue = ""
         while queue:
             out = queue.popleft()
-            error = self.carrier(out)
-            if error:
-                issue = issue or error
+            if self.carrier(out):
                 continue
             peer, link = self.cables[out]
             if self.ports[peer].vlan != vlan:
-                issue = (
-                    f"VLAN mismatch on {link.id} ({vlan} vs {self.ports[peer].vlan})"
-                )
                 continue
             if peer == target:
                 # Recover the specific cable as well as the device at each hop.
@@ -100,9 +99,7 @@ class Network:
                     if key != peer and p.up and p.vlan == vlan:
                         parent[key] = out
                         queue.append(key)
-        if vlan != self.ports[target].vlan:
-            issue = f"VLAN mismatch between {start} and {target}"
-        return [], self.carrier(target) or issue or f"No switching path on VLAN {vlan}"
+        return [], f"No switching path on VLAN {vlan} from {start} to {target}"
 
     def trace(self, src: str, dst: str, service: str) -> Trace:
         result = Trace(nodes=[src])

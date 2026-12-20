@@ -3,7 +3,7 @@
   "info": {
     "title": "RouteProof",
     "description": "Analyze synthetic IPv4 topologies and compare immutable lab snapshots.",
-    "version": "1.0.0"
+    "version": "1.1.0"
   },
   "paths": {
     "/api/health": {
@@ -226,6 +226,26 @@
                 }
               }
             }
+          },
+          "413": {
+            "description": "Request exceeds 2 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Only application/json writes are accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -401,6 +421,26 @@
           },
           "503": {
             "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds 2 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Only application/json writes are accepted",
             "content": {
               "application/json": {
                 "schema": {
@@ -659,6 +699,81 @@
         }
       }
     },
+    "/api/snapshots/{snapshot_id}/rehearsal": {
+      "get": {
+        "tags": [
+          "Simulations"
+        ],
+        "summary": "Preview Rehearsal",
+        "description": "Rank individual faults against the same saved baseline without writes.",
+        "operationId": "preview_rehearsal_api_snapshots__snapshot_id__rehearsal_get",
+        "parameters": [
+          {
+            "name": "snapshot_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "exclusiveMinimum": 0,
+              "title": "Snapshot Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rehearsal"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Project name or ownership conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input or failure target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/snapshots/{snapshot_id}/simulate": {
       "post": {
         "tags": [
@@ -733,6 +848,26 @@
           },
           "503": {
             "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds 2 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Only application/json writes are accepted",
             "content": {
               "application/json": {
                 "schema": {
@@ -994,6 +1129,17 @@
       },
       "Comparison": {
         "properties": {
+          "engine_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Version"
+          },
           "before": {
             "$ref": "#/components/schemas/Analysis"
           },
@@ -1189,6 +1335,39 @@
           "target"
         ],
         "title": "Failure"
+      },
+      "FaultSummary": {
+        "properties": {
+          "failure": {
+            "$ref": "#/components/schemas/Failure"
+          },
+          "components": {
+            "type": "integer",
+            "title": "Components"
+          },
+          "regressions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Regressions"
+          },
+          "rerouted": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Rerouted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "failure",
+          "components",
+          "regressions",
+          "rerouted"
+        ],
+        "title": "FaultSummary"
       },
       "Graph": {
         "properties": {
@@ -1459,6 +1638,37 @@
           "latest_id"
         ],
         "title": "ProjectView"
+      },
+      "Rehearsal": {
+        "properties": {
+          "engine_version": {
+            "type": "string",
+            "title": "Engine Version"
+          },
+          "passed": {
+            "type": "integer",
+            "title": "Passed"
+          },
+          "checks": {
+            "type": "integer",
+            "title": "Checks"
+          },
+          "scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/FaultSummary"
+            },
+            "type": "array",
+            "title": "Scenarios"
+          }
+        },
+        "type": "object",
+        "required": [
+          "engine_version",
+          "passed",
+          "checks",
+          "scenarios"
+        ],
+        "title": "Rehearsal"
       },
       "Result": {
         "properties": {

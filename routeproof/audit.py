@@ -3,13 +3,18 @@
 import argparse
 from pathlib import Path
 
-from .engine import evaluate, simulate
+from . import __version__
+from .engine import attachments, evaluate, path_signature, simulate
 from .models import Failure, Topology
 
 
 def scenarios(base):
+    ports = {
+        f"{d.id}:{p.name}" for d in base.devices if d.up for p in d.interfaces if p.up
+    }
+    unused_vlan = len({p.vlan for d in base.devices for p in d.interfaces}) < 4094
     for link in base.links:
-        if link.up:
+        if link.up and link.a in ports and link.b in ports:
             yield Failure(kind="link", target=link.id)
     for d in base.devices:
         if not d.up:
@@ -22,39 +27,59 @@ def scenarios(base):
             yield Failure(kind="route", target=f"{d.id}:{i}")
         for p in d.interfaces:
             if p.up:
-                yield Failure(kind="vlan", target=f"{d.id}:{p.name}")
+                if unused_vlan:
+                    yield Failure(kind="vlan", target=f"{d.id}:{p.name}")
                 if p.ip:
                     yield Failure(kind="subnet", target=f"{d.id}:{p.name}")
 
 
-def matrix(base):
+def rehearse(base, failures):
+    """Evaluate individual faults and keep a compact summary per experiment."""
     initial = evaluate(base)
     original = {c["id"]: c for c in initial["checks"] if c["passed"]}
+    cables = attachments(base)
     rows = []
-    for failure in scenarios(base):
+    for failure in failures:
         analysis = evaluate(simulate(base, failure))
         regressions = []
-        changed = 0
+        rerouted = []
         for row in analysis["checks"]:
             old = original.get(row["id"])
             if not old:
                 continue
             if not row["passed"]:
                 regressions.append(row["id"])
-            elif any(row[k] != old[k] for k in ("forward_links", "reverse_links")):
-                changed += 1
+            elif path_signature(row, cables) != path_signature(old, cables):
+                rerouted.append(row["id"])
         rows.append(
-            (failure, len(analysis["graph"]["components"]), regressions, changed)
+            {
+                "failure": failure,
+                "components": len(analysis["graph"]["components"]),
+                "regressions": regressions,
+                "rerouted": rerouted,
+            }
         )
-    rows.sort(key=lambda row: -len(row[2]))
+    rows.sort(key=lambda row: -len(row["regressions"]))
+    return {
+        "engine_version": __version__,
+        "passed": len(original),
+        "checks": len(base.checks),
+        "scenarios": rows,
+    }
+
+
+def matrix(base):
+    report = rehearse(base, scenarios(base))
+    rows = report["scenarios"]
     yield "# Single-fault rehearsal"
     yield ""
-    yield f"Baseline passed {len(original)} of {len(base.checks)} checks. Each of {len(rows)} scenarios starts from the same snapshot. Only previously passing checks can regress or reroute. A deny check can regress because isolation is unverified."
+    yield f"Baseline passed {report['passed']} of {report['checks']} checks. Each of {len(rows)} scenarios starts from the same snapshot. Only previously passing checks can regress or reroute. A deny check can regress because isolation is unverified."
     yield ""
     yield "| Fault | Target | Physical components | Regressions | Rerouted | Failed check IDs |"
     yield "|---|---|---:|---:|---:|---|"
-    for failure, groups, broken, changed in rows:
-        yield f"| {failure.kind} | `{failure.target}` | {groups} | {len(broken)} | {changed} | {', '.join(broken) or '—'} |"
+    for row in rows:
+        failure, broken = row["failure"], row["regressions"]
+        yield f"| {failure.kind} | `{failure.target}` | {row['components']} | {len(broken)} | {len(row['rerouted'])} | {', '.join(broken) or '—'} |"
 
 
 if __name__ == "__main__":

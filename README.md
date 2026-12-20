@@ -32,7 +32,9 @@ Start at **Meridian Campus → Baseline**. Click a policy check to see its trace
 
 Open **Reports** to reopen simulations. Select **Save as snapshot** to build a combined scenario. **Versions** supports JSON import, export, comparison and rollback previews. Saving a preview appends a revision. To test an accidental exposure, save a new snapshot with its rules array cleared. Both lab-to-records isolation checks should fail.
 
-[View the DNS impact report](docs/images/impact.png) · [Mobile layout](docs/images/mobile.png) · [All 64 individual campus faults](docs/REHEARSAL.md)
+Select **Rehearse faults** to rank all 64 individual campus faults by failed requirements. Export the matrix as JSON or open a scenario to save its full trace. The matrix preview leaves simulation history intact.
+
+[View the DNS impact report](docs/images/impact.png) · [Fault rehearsal](docs/images/rehearsal.png) · [Mobile layout](docs/images/mobile.png) · [Rehearsal table](docs/REHEARSAL.md)
 
 ## How it works
 
@@ -67,7 +69,7 @@ python -m benchmarks.validation
 
 The sweep creates a new output file. Benchmarks replace their measured Markdown tables. For a two-file comparison use `python -m routeproof before.json --compare after.json`. The CLI runs without HTTP or a database.
 
-**Local verification** included 32 Python tests, a repeat of the eight integration cases on PostgreSQL, six Chromium scenarios, production builds and the Compose health checks. See [commands and results](docs/EVIDENCE.md). The workflow is ready for a future GitHub repository.
+See the [release audit](docs/RELEASE_AUDIT.md) for verification results, publication decisions and remaining limits. [Test and benchmark commands](docs/EVIDENCE.md) are reproducible locally.
 
 | Measurement | Recorded scope |
 |---|---|

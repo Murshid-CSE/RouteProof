@@ -78,7 +78,9 @@ The input [topology example](../examples/campus.json) and [Pydantic definitions]
 
 ## Fault targets
 
-Each call applies one fault to a fresh copy of the selected snapshot. For a compound scenario, save the returned topology as a new snapshot and run the next fault on it. Targets are case sensitive.
+Each simulation call applies one fault to a fresh copy of the selected snapshot. For a compound scenario, save the returned topology as a new snapshot and run the next fault on it. Targets are case sensitive.
+
+GET `/api/snapshots/{snapshot_id}/rehearsal` ranks eligible individual faults by regression count and returns the baseline pass count, the engine version and a list of scenarios. Each scenario contains the fault, remaining physical component count, regressed check IDs and rerouted check IDs. It creates no history. The interactive endpoint supports up to 128 scenarios, 256 interface-plus-static-route entries, 128 rules and 64 checks. The CLI can run larger rehearsals.
 
 | kind | Example target | Meaning |
 | --- | --- | --- |
@@ -102,13 +104,17 @@ The comparison lists IDs of checks in these categories.
 | --- | --- |
 | `regressions` | Passed before and failed afterwards |
 | `recoveries` | Failed before and passed afterwards |
-| `rerouted` | Passed both times with a different sequence of request or reply links |
+| `rerouted` | Passed both times with a changed request or reply cable sequence or different ports attached to a reused cable ID |
 | `added`, `removed` | Intent present on only one side |
 | `diff` | Unified diff lines from the normalized topology JSON |
 
 Changing a check's source, destination, service or expectation under the same ID counts as removing and adding intent. A label change alone preserves identity. An empty regression list can coexist with preexisting failures or removed checks. Inspect the full `after.checks` and `removed` before concluding that a change meets requirements.
 
+New comparison payloads carry `engine_version`. Stored reports from the initial release can have a null version. Reading a saved report preserves its original traces and outcomes.
+
 ## Errors and retries
+
+Every API write expects `Content-Type: application/json` and at most 2 MiB of body data. The server returns 415 for another media type and 413 for an oversized request.
 
 An API error such as `{"detail":"Snapshot 999 does not exist."}` contains a readable detail string. Validation reports up to five field paths and messages.
 

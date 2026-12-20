@@ -53,7 +53,7 @@ sequenceDiagram
     end
 ```
 
-A snapshot GET evaluates current code. A simulation GET replays stored evidence. A comparison or rollback preview reads two snapshots from the same project. Saving a preview creates a new child. The API provides no in-place edit, branch merge or automatic live change. See the [relational schema and constraints](API.md).
+A snapshot GET evaluates current code. A simulation GET replays stored evidence with the recorded engine version when available. A comparison or rollback preview reads two snapshots from the same project. Saving a preview creates a new child. A rehearsal GET evaluates multiple independent faults on one snapshot and returns only summary rows. The API provides no in-place edit, branch merge or automatic live change. See the [relational schema and constraints](API.md).
 
 ## Campus design
 

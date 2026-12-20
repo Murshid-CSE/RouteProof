@@ -10,7 +10,13 @@ export type Device = {
   y: number | null
 }
 
-export type Link = { id: string; a: string; b: string; up: boolean; cost: number }
+export type Link = {
+  id: string
+  a: string
+  b: string
+  up: boolean
+  cost: number
+}
 export type Topology = {
   devices: Device[]
   links: Link[]
@@ -53,6 +59,7 @@ export type Analysis = {
   checks: Result[]
 }
 export type Report = {
+  engine_version: string | null
   before: Analysis
   after: Analysis
   diff: string[]
@@ -63,8 +70,17 @@ export type Report = {
   removed: string[]
 }
 export type Project = { id: number; name: string; latest_id: number }
-export type Version = { id: number; name: string; parent_id: number | null; created_at: string }
-export type Snapshot = Version & { project_id: number; topology: Topology; analysis: Analysis }
+export type Version = {
+  id: number
+  name: string
+  parent_id: number | null
+  created_at: string
+}
+export type Snapshot = Version & {
+  project_id: number
+  topology: Topology
+  analysis: Analysis
+}
 export const failures = {
   router: 'Router failure',
   switch: 'Switch failure',
@@ -76,10 +92,30 @@ export const failures = {
 }
 export type Kind = keyof typeof failures
 export type Failure = { kind: Kind; target: string }
-export type HistoryItem = { id: number; snapshot_id: number; failure: Failure; created_at: string }
+export type HistoryItem = {
+  id: number
+  snapshot_id: number
+  failure: Failure
+  created_at: string
+}
 export type Preview = { topology: Topology; report: Report }
 export type Simulation = HistoryItem & Preview
-export type Scenario = Preview & { title: string; failure?: Failure; simulationId?: number }
+export type Scenario = Preview & {
+  title: string
+  failure?: Failure
+  simulationId?: number
+}
+export type RehearsalReport = {
+  engine_version: string
+  passed: number
+  checks: number
+  scenarios: {
+    failure: Failure
+    components: number
+    regressions: string[]
+    rerouted: string[]
+  }[]
+}
 
 export function targets(topology: Topology, kind: Kind): [string, string][] {
   const { devices, links } = topology
@@ -90,14 +126,23 @@ export function targets(topology: Topology, kind: Kind): [string, string][] {
         .filter((d) => d.kind === kind && d.up)
         .map((d) => [d.id, d.label + ' (' + d.id + ')'])
     case 'link':
-      return links.filter((l) => l.up).map((l) => [l.id, l.id + ' · ' + l.a + ' ↔ ' + l.b])
+      return links
+        .filter((l) => l.up)
+        .map((l) => [l.id, l.id + ' · ' + l.a + ' ↔ ' + l.b])
     case 'route':
       return devices.flatMap((d) =>
         d.routes.map(
           (r, i) =>
             [
               d.id + ':' + i,
-              d.label + ' · ' + r.prefix + ' via ' + r.via + ' (' + r.port + ')',
+              d.label +
+                ' · ' +
+                r.prefix +
+                ' via ' +
+                r.via +
+                ' (' +
+                r.port +
+                ')',
             ] as [string, string],
         ),
       )
@@ -110,7 +155,11 @@ export function targets(topology: Topology, kind: Kind): [string, string][] {
             (p) =>
               [
                 d.id + ':' + p.name,
-                d.label + ' · ' + p.name + ' · ' + (kind === 'vlan' ? 'VLAN ' + p.vlan : p.ip),
+                d.label +
+                  ' · ' +
+                  p.name +
+                  ' · ' +
+                  (kind === 'vlan' ? 'VLAN ' + p.vlan : p.ip),
               ] as [string, string],
           ),
       )

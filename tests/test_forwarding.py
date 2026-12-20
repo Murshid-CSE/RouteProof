@@ -135,6 +135,49 @@ def test_missing_acl_exposes_records():
     assert compare(base, edited)["regressions"] == ["lab-a-records", "lab-b-records"]
 
 
+def test_reused_cable_id_reports_rewire_but_ignores_attachment_order():
+    base = read("examples/campus.json")
+    data = base.model_dump(mode="json")
+    first_link = data["links"][0]
+    first_link["a"], first_link["b"] = first_link["b"], first_link["a"]
+    assert compare(base, Topology.model_validate(data))["rerouted"] == []
+    # Swap the two access port assignments while preserving both link IDs.
+    data["links"][0]["a"], data["links"][1]["b"] = (
+        data["links"][1]["b"],
+        data["links"][0]["a"],
+    )
+    report = compare(base, Topology.model_validate(data))
+    assert not report["regressions"]
+    assert "lab-a-exam" in report["rerouted"]
+    assert (
+        report["after"]["checks"][0]["forward_links"]
+        == report["before"]["checks"][0]["forward_links"]
+    )
+
+
+def test_unrelated_vlan_error_does_not_explain_failed_resolution():
+    data = read("examples/campus.json").model_dump(mode="json")
+    # Lab A cannot cross the lab/staff boundary to reach this address on
+    # VLAN 10. Lab B's separate branch also has an unrelated mismatch.
+    by_id = {d["id"]: d for d in data["devices"]}
+    by_id["staff"]["interfaces"][0].update(ip="10.42.10.20/24", vlan=10)
+    by_id["admin"]["interfaces"][0]["vlan"] = 10
+    by_id["lab-b"]["interfaces"][0]["vlan"] = 21
+    data["checks"] = [
+        {
+            "id": "separate",
+            "label": "Separate VLAN 10 islands",
+            "source": "lab-a",
+            "destination": "staff",
+            "service": "https",
+            "expect": "permit",
+        }
+    ]
+    row = result(Topology.model_validate(data))
+    assert "No switching path on VLAN 10" in row["reason"]
+    assert "Lab-B" not in row["reason"]
+
+
 def test_asymmetric_reply_after_removing_only_cores_primary_route():
     t = fail(read("examples/campus.json"), "route", "core:0")
     row = result(t)

@@ -45,6 +45,24 @@ test('primary failure preserves five exchanges over the standby', async ({
   await expect(page.getByText('Ready', { exact: true })).toBeVisible()
 })
 
+test('rank 64 faults and open a full simulation from rehearsal', async ({
+  page,
+}) => {
+  await click(page, 'Rehearse faults')
+  const dialog = page.getByRole('dialog', { name: 'Fault rehearsal' })
+  await expect(dialog.getByText(/64 scenarios/)).toBeVisible()
+  await screenshot(page, 'rehearsal')
+  const download = page.waitForEvent('download')
+  await click(page, 'Export JSON')
+  expect((await download).suggestedFilename()).toBe('rehearsal-1.json')
+  await dialog.getByRole('combobox', { name: 'Fault type', exact: true }).selectOption('link')
+  await expect(
+    dialog.getByRole('button', { name: /Simulate Link failure/ }),
+  ).toHaveCount(11)
+  await click(page, 'Simulate Link failure Primary')
+  await expect(page.getByText(/0 regressions · 5 rerouted/)).toBeVisible()
+})
+
 test('DNS failure is persisted, reopened and downloadable', async ({
   page,
 }) => {

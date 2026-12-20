@@ -4,6 +4,7 @@ import logging
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from itertools import islice
 from pathlib import Path
 from typing import Annotated, Generic, TypeVar
 
@@ -15,9 +16,13 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from . import __version__
+from .audit import rehearse, scenarios
 from .db import Project, Report, Simulation, Snapshot, make_engine
 from .engine import compare, evaluate, simulate
+from .http import JSONWrites
 from .models import Check, Failure, Model, Topology
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -87,6 +92,7 @@ class Analysis(BaseModel):
 
 class Comparison(BaseModel):
     model_config = ConfigDict(extra="allow")
+    engine_version: str | None = None
     before: Analysis
     after: Analysis
     diff: list[str]
@@ -124,6 +130,20 @@ class RunView(RunSummary, Preview):
 
 class Error(BaseModel):
     detail: str
+
+
+class FaultSummary(BaseModel):
+    failure: Failure
+    components: int
+    regressions: list[str]
+    rerouted: list[str]
+
+
+class Rehearsal(BaseModel):
+    engine_version: str
+    passed: int
+    checks: int
+    scenarios: list[FaultSummary]
 
 
 def add_project(db: Session, name: str, topology: Topology) -> ProjectView:
@@ -170,10 +190,14 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="RouteProof",
-    version="1.0.0",
+    version=__version__,
     description="Analyze synthetic IPv4 topologies and compare immutable lab snapshots.",
     lifespan=lifespan,
 )
+app.add_middleware(JSONWrites)
+# The supplied deployment is loopback-only. Require a loopback Host even
+# when someone reaches the socket through a different DNS name.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
 api = APIRouter(
     prefix="/api",
     responses={
@@ -183,6 +207,10 @@ api = APIRouter(
         503: {"model": Error, "description": "Database unavailable"},
     },
 )
+WRITE_ERRORS = {
+    413: {"model": Error, "description": "Request exceeds 2 MiB"},
+    415: {"model": Error, "description": "Only application/json writes are accepted"},
+}
 
 
 @app.exception_handler(RequestValidationError)
@@ -274,7 +302,7 @@ def projects(db: Database, page: Paging) -> Page[ProjectView]:
     return page.read(db, query)
 
 
-@api.post("/projects", status_code=201, tags=["Projects"])
+@api.post("/projects", status_code=201, tags=["Projects"], responses=WRITE_ERRORS)
 def create_project(body: ProjectInput, db: Database) -> ProjectView:
     """Create a project with its initial baseline in one transaction."""
     try:
@@ -304,7 +332,12 @@ def snapshots(project_id: Key, db: Database, page: Paging) -> Page[SnapshotSumma
     return page.read(db, query)
 
 
-@api.post("/projects/{project_id}/snapshots", status_code=201, tags=["Snapshots"])
+@api.post(
+    "/projects/{project_id}/snapshots",
+    status_code=201,
+    tags=["Snapshots"],
+    responses=WRITE_ERRORS,
+)
 def save_snapshot(project_id: Key, body: SnapshotInput, db: Database) -> SnapshotView:
     """Append a snapshot. A previous version can have multiple children."""
     lookup(db, Project, project_id)
@@ -346,7 +379,32 @@ def rollback(snapshot_id: Key, target: Key, db: Database) -> Preview:
     return preview(db, snapshot_id, target)
 
 
-@api.post("/snapshots/{snapshot_id}/simulate", status_code=201, tags=["Simulations"])
+@api.get("/snapshots/{snapshot_id}/rehearsal", tags=["Simulations"])
+def preview_rehearsal(snapshot_id: Key, db: Database) -> Rehearsal:
+    """Rank individual faults against the same saved baseline without writes."""
+    topology = Topology.model_validate(lookup(db, Snapshot, snapshot_id).topology)
+    max_scenarios = 128
+    # Preserve the CLI for bigger jobs. Bound both the repeated analysis work
+    # and the total topology size, including inactive configurations.
+    rows = sum(len(d.interfaces) + len(d.routes) for d in topology.devices)
+    if rows > 256 or len(topology.rules) > 128 or len(topology.checks) > 64:
+        raise HTTPException(
+            422, "This snapshot exceeds the interactive rehearsal limit. Use the CLI."
+        )
+    failures = list(islice(scenarios(topology), max_scenarios + 1))
+    if len(failures) > max_scenarios:
+        raise HTTPException(
+            422, "This snapshot has more than 128 eligible faults. Use the CLI."
+        )
+    return Rehearsal.model_validate(rehearse(topology, failures))
+
+
+@api.post(
+    "/snapshots/{snapshot_id}/simulate",
+    status_code=201,
+    tags=["Simulations"],
+    responses=WRITE_ERRORS,
+)
 def run_simulation(snapshot_id: Key, body: Failure, db: Database) -> RunView:
     """Apply a fault to a copy. Save its outcome and report atomically."""
     base = Topology.model_validate(lookup(db, Snapshot, snapshot_id).topology)

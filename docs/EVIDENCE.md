@@ -1,6 +1,6 @@
 # Verification record and résumé evidence
 
-These are local runs against the project. Pytest used Python 3.11.9 on Windows. Browser tests used Chromium through Playwright and the production web bundle. Docker Desktop ran the Linux application and PostgreSQL 17 containers on the same computer.
+This table records the initial release. See the [1.1 release audit](RELEASE_AUDIT.md) for the latest suite and fixes. Pytest used Python 3.11.9 on Windows. Browser tests used Chromium through Playwright and the production web bundle. Docker Desktop ran the Linux application and PostgreSQL 17 containers on the same computer.
 
 | Check | Observed result | What it covers |
 |---|---|---|
