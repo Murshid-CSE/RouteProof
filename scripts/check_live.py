@@ -1,13 +1,17 @@
 """Verify the anonymous production demo and its real forwarding engine."""
 
 import json
+import os
+import socket
+import subprocess
 import time
 from html.parser import HTMLParser
 from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import Request, urlopen
 
-LIVE_URL = "https://routeproof-lake.vercel.app"
+EDGE_URL = "https://routeproof.murshidbinsiraj.workers.dev"
+LIVE_URL = os.environ.get("ROUTEPROOF_LIVE_URL", EDGE_URL)
 
 
 class Scripts(HTMLParser):
@@ -150,5 +154,27 @@ def verify():
     )
 
 
+def verify_edge_network():
+    """Confirm dual-stack DNS and test IPv4 transport from the cloud runner."""
+    host = urlsplit(EDGE_URL).hostname
+    for family in (socket.AF_INET, socket.AF_INET6):
+        addresses = socket.getaddrinfo(host, 443, family, socket.SOCK_STREAM)
+        require(addresses, f"Missing DNS addresses for {family.name}")
+        print(f"{family.name} DNS: {addresses[0][4][0]}", flush=True)
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        subprocess.run(
+            [
+                "curl", "-4", "--fail", "--silent", "--show-error",
+                "--retry", "2", "--connect-timeout", "10", "--max-time", "45",
+                "--write-out", "\\nIPv4 HTTP %{http_code} via %{remote_ip}\\n",
+                EDGE_URL + "/api/health",
+            ],
+            check=True,
+        )
+
+
 if __name__ == "__main__":
+    if LIVE_URL == EDGE_URL:
+        verify_edge_network()
+    print(f"Testing {LIVE_URL}", flush=True)
     verify()

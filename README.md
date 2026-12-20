@@ -1,6 +1,8 @@
 # RouteProof 2.0
 
-**[Try the live RouteProof demo](https://routeproof-lake.vercel.app)**
+**[Try the live RouteProof demo](https://routeproof.murshidbinsiraj.workers.dev)**
+
+Public IPv4 and IPv6 access through Cloudflare · No sign-in required · [Direct Vercel link](https://routeproof-lake.vercel.app) · [Render backup](https://routeproof-murshid.onrender.com)
 
 **Network Change Impact Prediction and Validation Platform**
 
