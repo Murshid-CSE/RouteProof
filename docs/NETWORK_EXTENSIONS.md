@@ -4,6 +4,8 @@ The existing static campus fixture and saved snapshots remain usable. New fields
 are optional in JSON. All examples are synthetic, locally evaluated and can be
 loaded in the dashboard or validated through the CLI.
 
+Version 2.0.1 displays the prerequisite exchanges independently in the dashboard's Trace subject selector. A reroute of a passing prerequisite counts as a forwarding-path change even when the main request and reply use their original cables. The Cisco importer rejects metadata-only files to avoid silently replacing a device's configured routes with an empty list.
+
 ## IPv6 forwarding lab
 
 Open [ipv6.json](../examples/ipv6.json). A workstation on

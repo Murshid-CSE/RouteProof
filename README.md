@@ -4,6 +4,8 @@
 
 **Network Change Impact Prediction and Validation Platform**
 
+**[Placement portfolio kit](docs/PLACEMENT.md)** · [Final 2.0.1 audit](docs/FINAL_AUDIT.md) · [135 interview questions](docs/INTERVIEW.md)
+
 [![RouteProof CI](https://github.com/Murshid-CSE/RouteProof/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Murshid-CSE/RouteProof/actions/workflows/ci.yml)
 [![Network change validation](https://github.com/Murshid-CSE/RouteProof/actions/workflows/network-validation.yml/badge.svg?branch=main)](https://github.com/Murshid-CSE/RouteProof/actions/workflows/network-validation.yml)
 
@@ -22,7 +24,7 @@ Open **Change gate**, compare Meridian Campus with **Backup route removed**, and
 The gate compares 40 scenarios at single-fault depth and 160 at paired physical-fault depth, including the normal state. Its decision follows explicit policy conditions. Warning indicates existing fault exposure or changed paths, while Block identifies failed normal requirements, removed requirements or newly broken behavior under shared failures.
 
 - **Configuration review and GitOps** — inspect differential scenarios, export evidence, preview verified corrections, and run the same gate in CI.
-- **Interactive lab** — edit devices, interfaces and links, explore packet traces and combined faults, and import a documented Cisco IOS subset.
+- **Interactive lab** — edit devices, interfaces, links and ordered access rules, explore independent request/reply and prerequisite traces, run combined faults, and import a documented Cisco IOS subset.
 - **Additional network models** — run the standalone IPv6, steady-state OSPF and service dependency examples.
 
 [Change gate and CI instructions](docs/CHANGE_GATE.md) · [Networking extensions and limits](docs/NETWORK_EXTENSIONS.md) · [Version 2.0 verification](docs/V2_RELEASE.md)
@@ -117,6 +119,6 @@ RouteProof is a teaching and validation model for synthetic or explicitly author
 | Understand requirements, JSON and modeling limits | [Software requirements specification](docs/SPEC.md) |
 | Follow a request from the browser to storage | [Architecture diagrams](docs/ARCHITECTURE.md) and [API examples and database schema](docs/API.md) |
 | Rebuild selected cases in a simulator | [Packet Tracer exercises](docs/PACKET_TRACER.md) |
-| Prepare for an interview | [File-by-file study guide](docs/STUDY.md), [100 questions and answers](docs/INTERVIEW.md) and [practical examination](docs/PRACTICAL.md) |
+| Prepare for an interview | [File-by-file study guide](docs/STUDY.md), [100 fundamental questions](docs/INTERVIEW.md), [35 version 2 questions](docs/INTERVIEW_V2.md) and [practical examination](docs/PRACTICAL.md) |
 | Present the project | [Five-minute script](docs/DEMO.md) and [evidence-based résumé bullets](docs/EVIDENCE.md#résumé-drafts) |
 | Run or troubleshoot the lab | [Local deployment guide](docs/OPERATIONS.md) |

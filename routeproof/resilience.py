@@ -6,6 +6,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from itertools import combinations, islice
+from time import monotonic
 
 from pydantic import ValidationError
 
@@ -178,6 +179,27 @@ def dependency_label(identity):
     return f"{destination}/{service} requires {prerequisite}/{required_service}"
 
 
+def potential_exchanges(topology):
+    """Count a conservative upper bound on main and prerequisite exchanges."""
+    edges = {}
+    for dependency in topology.dependencies:
+        edges.setdefault(dependency.application, []).append(dependency.prerequisite)
+    count = len(topology.checks)
+    for check in topology.checks:
+        if check.expect == "deny":
+            continue
+        pending = list(edges.get((check.destination, check.service), []))
+        seen = set()
+        while pending:
+            item = pending.pop()
+            if item in seen:
+                continue
+            seen.add(item)
+            pending.extend(edges.get(item, []))
+        count += len(seen)
+    return count
+
+
 def blocking_checks(row, index, removed_dependencies=()):
     # Removed intent is a normal-state gate violation. Fault rows only count
     # regressions of intents that the two configurations still share.
@@ -334,7 +356,14 @@ def configuration_changes(before, after, path=()):
 
 
 def correction_previews(
-    before, after, cases, left_analyses, right_analyses, rows, max_corrections
+    before,
+    after,
+    cases,
+    left_analyses,
+    right_analyses,
+    rows,
+    max_corrections,
+    check_deadline,
 ):
     """Retest independent small reversions against the entire shared suite.
 
@@ -358,6 +387,7 @@ def correction_previews(
     previews = []
     tried = 0
     for change in islice(configuration_changes(base, data), max_corrections):
+        check_deadline()
         tried += 1
         try:
             corrected = change.apply(data)
@@ -380,6 +410,7 @@ def correction_previews(
         # Test blocked scenarios first to reject irrelevant changes cheaply.
         order = sorted(range(len(cases)), key=lambda i: not blocked[i])
         for i in order:
+            check_deadline()
             # All blocked scenarios have now been retried. If none improved,
             # there is no correction to verify against the remaining cases.
             if not blocked[i] and not restored:
@@ -446,20 +477,46 @@ def resilience_compare(
     max_faults: int = 1,
     max_scenarios: int = 256,
     max_corrections: int = 12,
+    max_exchange_budget: int | None = None,
+    max_seconds: float | None = None,
 ) -> dict:
     """Preflight a change with an explicit, deterministic decision policy."""
     if max_corrections < 0:
         raise ValueError("max_corrections cannot be negative.")
+    deadline = monotonic() + max_seconds if max_seconds is not None else None
+
+    def check_deadline():
+        if deadline is not None and monotonic() >= deadline:
+            raise ValueError(
+                "The comparison exceeded the interactive time budget. Reduce fault coverage or use the CLI."
+            )
+
+    def evaluate_case(topology, faults):
+        check_deadline()
+        return evaluate(impaired(topology, faults), include_routing_tables=False)
+
     cases = shared_scenarios(before, after, max_faults, max_scenarios)
+    if max_exchange_budget is not None:
+        before_work = potential_exchanges(before)
+        after_work = potential_exchanges(after)
+        # A correction can restore a prerequisite formerly unused by proposed
+        # checks, so reserve one application exchange plus all dependencies.
+        total_dependencies = len(
+            dependency_identities(before) | dependency_identities(after)
+        )
+        correction_work = max(len(before.checks), len(after.checks)) * (
+            1 + total_dependencies
+        )
+        work = len(cases) * (
+            before_work + after_work + max_corrections * correction_work
+        )
+        if work > max_exchange_budget:
+            raise ValueError(
+                "This comparison exceeds the interactive exchange budget. Reduce fault coverage or use the CLI."
+            )
     left_cables, right_cables = attachments(before), attachments(after)
-    left = [
-        evaluate(impaired(before, faults), include_routing_tables=False)
-        for faults in cases
-    ]
-    right = [
-        evaluate(impaired(after, faults), include_routing_tables=False)
-        for faults in cases
-    ]
+    left = [evaluate_case(before, faults) for faults in cases]
+    right = [evaluate_case(after, faults) for faults in cases]
     rows = [
         scenario_result(faults, a, b, left_cables, right_cables)
         for faults, a, b in zip(cases, left, right)
@@ -481,6 +538,10 @@ def resilience_compare(
         )
     before_dependencies = dependency_identities(before)
     after_dependencies = dependency_identities(after)
+    for index, row in enumerate(rows):
+        row["blocking"] = sorted(
+            blocking_checks(row, index, before_dependencies - after_dependencies)
+        )
     for removed in sorted(before_dependencies - after_dependencies):
         blocks.append(f"Required dependency removed: {dependency_label(removed)}.")
     for added in sorted(after_dependencies - before_dependencies):
@@ -502,8 +563,9 @@ def resilience_compare(
         )
     decision = "BLOCK" if blocks else "WARNING" if warnings else "PASS"
     corrections, tried = correction_previews(
-        before, after, cases, left, right, rows, max_corrections
+        before, after, cases, left, right, rows, max_corrections, check_deadline
     )
+    check_deadline()
     return {
         "engine_version": __version__,
         "decision": decision,

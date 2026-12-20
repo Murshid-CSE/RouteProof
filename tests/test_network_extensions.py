@@ -27,6 +27,49 @@ def result(topology):
     return evaluate(topology)["checks"][0]
 
 
+def test_dependency_only_reroute_is_reported_with_separate_trace():
+    base = read("service-dependency.json")
+    edge = next(device for device in base.devices if device.id == "edge")
+    edge.routes.append(
+        Route(prefix="10.42.30.12/32", via="10.42.90.2", port="primary", metric=5)
+    )
+    changed = base.model_copy(deep=True)
+    routes = next(device for device in changed.devices if device.id == "edge").routes
+    routes[-1] = Route(
+        prefix="10.42.30.12/32", via="10.42.91.2", port="standby", metric=5
+    )
+    report = compare(base, changed)
+    previous = next(
+        row for row in report["before"]["checks"] if row["id"] == "lab-a-exam"
+    )
+    candidate = next(
+        row for row in report["after"]["checks"] if row["id"] == "lab-a-exam"
+    )
+    assert previous["forward_links"] == candidate["forward_links"]
+    assert "Primary" in previous["dependency_paths"][0]["forward_links"]
+    assert "Backup" in candidate["dependency_paths"][0]["forward_links"]
+    assert "lab-a-exam" in report["rerouted"]
+    assert candidate["forward_reason"] == candidate["reverse_reason"] == ""
+
+
+def test_direction_outcomes_distinguish_delivery_from_service_failure():
+    changed = fail(read("service-dependency.json"), "dns", "dns")
+    row = next(row for row in evaluate(changed)["checks"] if row["id"] == "lab-a-exam")
+    assert not row["passed"] and row["forward_reason"] == row["reverse_reason"] == ""
+    dependency = row["dependency_paths"][0]
+    assert not dependency["passed"] and dependency["forward_reason"] == ""
+    assert (
+        dependency["reverse_reason"] is None and "unavailable" in dependency["reason"]
+    )
+
+
+def test_metadata_only_import_cannot_clear_configured_routes():
+    base = read("campus.json")
+    with pytest.raises(ValueError, match="No supported"):
+        import_configuration(base, "core", "! pasted header\nhostname Core\nend\n")
+    assert len(next(d for d in base.devices if d.id == "core").routes) == 4
+
+
 def test_ipv6_forwarding_failure_policy_and_prefix():
     base = read("ipv6.json")
     assert result(base)["forward"] == ["pc", "r", "srv"]

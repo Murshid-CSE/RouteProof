@@ -76,6 +76,19 @@ class Graph(BaseModel):
     distances: dict[str, int]
 
 
+class DependencyTrace(BaseModel):
+    destination: str
+    service: str
+    forward: list[str]
+    reverse: list[str]
+    forward_links: list[str]
+    reverse_links: list[str]
+    forward_reason: str
+    reverse_reason: str | None = None
+    reason: str
+    passed: bool
+
+
 class Result(Check):
     model_config = ConfigDict(extra="allow")
     passed: bool
@@ -86,6 +99,9 @@ class Result(Check):
     forward_links: list[str]
     reverse_links: list[str]
     steps: list[str]
+    forward_reason: str | None = None
+    reverse_reason: str | None = None
+    dependency_paths: list[DependencyTrace] = Field(default_factory=list)
 
 
 class Analysis(BaseModel):
@@ -162,8 +178,10 @@ class GateInput(Model):
 
 class GateFault(BaseModel):
     kind: Literal["router", "switch", "link", "interface", "dns"]
-    target: str
-    attachments: list[str] | None = None
+    target: str = Field(min_length=1, max_length=97)
+    attachments: list[Annotated[str, Field(min_length=1, max_length=97)]] | None = (
+        Field(None, max_length=2)
+    )
 
 
 class GateScenarioInput(Model):
@@ -187,6 +205,7 @@ class GateScenario(BaseModel):
     rerouted: list[str]
     added: list[str]
     removed: list[str]
+    blocking: list[str]
     issues: list[Result]
 
 
@@ -256,6 +275,8 @@ def example_topology(key: str) -> Topology:
 
 def interactive_limit(topology: Topology) -> None:
     """Keep public CPU and memory consumption bounded for arbitrary lab input."""
+    from .resilience import potential_exchanges
+
     rows = sum(len(d.interfaces) + len(d.routes) for d in topology.devices)
     if (
         len(topology.devices) > 64
@@ -263,10 +284,24 @@ def interactive_limit(topology: Topology) -> None:
         or len(topology.rules) > 128
         or len(topology.checks) > 64
         or len(getattr(topology, "dependencies", ())) > 64
+        or potential_exchanges(topology) > 512
     ):
         raise HTTPException(
             422, "This topology exceeds interactive analysis limits. Use the CLI."
         )
+
+
+def bounded_report(report: dict | BaseModel):
+    """Return a readable error before exceeding the hosted response size."""
+    payload = (
+        report.model_dump(mode="json") if isinstance(report, BaseModel) else report
+    )
+    if len(json.dumps(payload, ensure_ascii=False).encode("utf-8")) > 3_500_000:
+        raise HTTPException(
+            422,
+            "The analysis exceeds the browser response limit. Use the CLI for the full evidence.",
+        )
+    return report
 
 
 def add_project(db: Session, name: str, topology: Topology) -> ProjectView:
@@ -497,7 +532,7 @@ def load_example(key: str) -> Topology:
 def evaluate_topology(body: Topology) -> Analysis:
     """Evaluate an unsaved topology without modifying shared data."""
     interactive_limit(body)
-    return Analysis.model_validate(evaluate(body))
+    return bounded_report(Analysis.model_validate(evaluate(body)))
 
 
 @api.post("/topology/simulate", tags=["Change validation"], responses=WRITE_ERRORS)
@@ -512,7 +547,9 @@ def simulate_topology(body: MultiFaultInput) -> Preview:
             if body.failures
             else body.topology
         )
-        return Preview(topology=topology, report=compare(body.topology, topology))
+        return bounded_report(
+            Preview(topology=topology, report=compare(body.topology, topology))
+        )
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 
@@ -528,7 +565,9 @@ def import_cisco(body: CiscoInput) -> Preview:
             body.topology, body.device, body.config, body.port_map
         )
         interactive_limit(topology)
-        return Preview(topology=topology, report=compare(body.topology, topology))
+        return bounded_report(
+            Preview(topology=topology, report=compare(body.topology, topology))
+        )
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 
@@ -553,15 +592,16 @@ def change_gate(body: GateInput) -> GateReport:
             "The change gate supports up to 32 devices and 24 checks per topology in the browser. Use the CLI for larger comparisons.",
         )
     try:
-        report = resilience_compare(body.before, body.after, max_faults=body.max_faults)
+        report = resilience_compare(
+            body.before,
+            body.after,
+            max_faults=body.max_faults,
+            max_exchange_budget=150_000,
+            max_seconds=20,
+        )
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
-    if len(json.dumps(report, ensure_ascii=False).encode("utf-8")) > 3_500_000:
-        raise HTTPException(
-            422,
-            "The gate report exceeds the browser response limit. Use the CLI for the full evidence.",
-        )
-    return GateReport.model_validate(report)
+    return GateReport.model_validate(bounded_report(report))
 
 
 @api.post("/change-gate/scenario", tags=["Change validation"], responses=WRITE_ERRORS)
@@ -577,8 +617,14 @@ def replay_gate_scenario(body: GateScenarioInput) -> Preview:
     known = inventory(body.before) | inventory(body.after)
     if len(set(faults)) != len(faults) or any(fault not in known for fault in faults):
         raise HTTPException(422, "Unknown or duplicate differential fault identity.")
+    if len(faults) == 2 and any(
+        f.kind not in {"link", "router", "switch"} for f in faults
+    ):
+        raise HTTPException(
+            422, "Paired gate scenarios contain only link, router or switch outages."
+        )
     before, after = impaired(body.before, faults), impaired(body.after, faults)
-    return Preview(topology=after, report=compare(before, after))
+    return bounded_report(Preview(topology=after, report=compare(before, after)))
 
 
 def require_writable_lab(request: Request) -> None:

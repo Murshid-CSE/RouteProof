@@ -29,7 +29,7 @@ The suggested correction reinstalls the route to that subnet via `10.42.91.1` on
 
 An intent consists of source, destination, service and expected outcome. An unrelated outage should never count as a successful deny-policy check. See the software specification for the forwarding model.
 
-The result reports each scenario's passed/total counts, physical components, new failures, recoveries, reroutes, added/removed intents and full failure traces. A report is a decision on the stated requirements and fault model. It has no authority to deploy network configurations.
+The result reports each scenario's passed/total counts, physical components, new failures, recoveries, reroutes, added/removed intents and full failure traces. `blocking` identifies the violations counted toward the decision. Removed safeguards count once in the normal row. Separate prerequisite cable traces participate in reroute detection. A report is a decision on the stated requirements and fault model. It has no authority to deploy network configurations.
 
 ## Fault coverage and limits
 
@@ -38,6 +38,7 @@ The result reports each scenario's passed/total counts, physical components, new
 - At depth 2, all unordered combinations of two link/router/switch outages are added. Interface and DNS outages remain individual scenarios. Some physical pairs are redundant because one failed component can disable another. All pairs remain visible for consistent coverage.
 - Route deletions are configuration edits. A numeric route index is unstable between revisions, so it does not serve as an automatic shared fault identity. The existing single-topology rehearsal and explicit multi-failure simulation still support route, subnet and VLAN faults.
 - The campus fixture has 40 scenarios at depth 1 and 160 at depth 2, including normal state. The default scenario budget is 256. Exceeding the budget returns an input error, so a partial suite cannot silently pass the gate.
+- The browser additionally estimates the main and prerequisite service exchanges across both topology versions and possible corrections. It rejects comparisons over its documented budget before evaluation, and limits analysis response size. The offline CLI remains available for larger jobs.
 - The engine runs the same forwarding simulation for every scenario. It models state and policy outcomes for synthetic or authorized lab input. It excludes timing, probabilistic reliability, convergence transients, observed production traffic and automated change execution.
 - Correction search independently reverts up to 12 structural differences by default. A suggested candidate must restore at least one actual gate violation, preserve declared candidate intents and prerequisites, and introduce no new gate violation or untested component identity. Passing candidate checks must stay passing, except when a restored prerequisite reveals a failing check also present in the accepted model under that scenario. The gate returns up to three previews, with the fewest remaining violations first. Multi-edit repairs and new routes that were absent from both snapshots are outside this search. If the combined change needs coordinated edits, engineers can prepare a revised proposal and retest it.
 

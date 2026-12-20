@@ -16,11 +16,11 @@
 
 ## Part C — Extend the engine · 30 marks · 40 minutes
 
-Implement an interface outage fault named `port` with a device:port target. It must affect only one enabled port, preserve both ends of the cable configuration and leave the original topology intact. Reject an invalid or already-down target. Update the schema, simulation, sweep, UI selector and reference documentation. (14)
+Implement a new generic logical-service outage with kind `service` and an `endpoint:service` target. The existing `dns` kind remains supported. The fault must remove exactly one advertised service from a copy, leaving interfaces, routes, links and other hosted services intact. Reject unknown devices, absent services and repeated failures. Update the model, simulation, UI selector, CLI examples and documentation. Decide whether the generic fault belongs in the existing single-fault rehearsal or as separate coverage, and update the count accordingly. (14)
 
-Add tests proving that a local outage on edge:primary triggers the standby and that disabling access:p1 isolates only Lab A. Include exact cable assertions, the deny outcome and one HTTP validation case. (12)
+Add tests proving that `exam:https` fails both lab portal requirements while faculty access and DNS stay healthy, that the original snapshot is unchanged, and that a prerequisite service failure propagates in `service-dependency.json`. Include exact reason or direction assertions and an HTTP validation case. (12)
 
-Explain why merely hiding a port in Cytoscape would fail the objective. (4)
+Explain why merely changing a service icon in Cytoscape would fail the objective and how the new type can preserve old stored reports. (4)
 
 ## Part D — Find a graph bug · 15 marks · 15 minutes
 
@@ -28,9 +28,9 @@ Write a three-device graph with two parallel cables from A to B and one cable fr
 
 ## Part E — Review a result · 15 marks · 20 minutes
 
-1. Repeat the forwarding benchmark into your working copy. Give the units, five-run statistic, excluded work and what the accuracy column means. (6)
-2. Calculate the accuracy of an always-failure predictor for this fixture and explain why it is unsuitable for exam readiness. (4)
-3. Describe one change to reduce repeated switch work. Identify the state that would invalidate the cached answer. (5)
+1. Run the change gate on the missing-backup proposal at depth 2. State the normal pass counts, primary outage pass counts, number of shared scenarios, CLI exit code and corrected decision. (7)
+2. Repeat the forwarding benchmark into your working copy. Give the units, statistic, excluded work and why an always-failure predictor would score 80% here. (5)
+3. Describe one change to reduce repeated switch work, and identify what must invalidate the cache. (3)
 
 ## Examiner's key
 
@@ -41,11 +41,11 @@ Write a three-device graph with two parallel cables from A to B and one cable fr
 
 **B.** For example use 10.42.10.13/24 with gateway 10.42.10.1 on access:p4. Ten checks should pass. Seven permits reroute when Primary goes down, with zero regressions. Seven regress when Core's VLAN changes. Three explicit Edge denies still pass. A broad preceding permit exposes all three lab-to-records checks. Faculty was already allowed. Require a read of history before and after preview.
 
-**C.** Port failure should change Interface.up, leaving Link.up and the peer intact. Both graph construction and carrier already inspect port state. Expect five continuing exchanges on Backup after the Edge failure. On access:p1 Lab A loses portal and DNS, and the records deny becomes unverified. Other sources remain healthy. Reject unknown targets with 422. Award full credit only if tests fail against the unmodified version and pass with the change. Update the sweep count expectation for the new kind.
+**C.** Remove `https` from the `exam` endpoint on a deep copy. The two lab exam checks fail because IP delivery succeeds but HTTPS is unavailable. DNS and faculty access remain healthy; explicit lab-to-records denies still hold. A DNS prerequisite outage in the dependency fixture blocks both lab portal and both DNS checks. Reject unknown and repeated targets with 422. Award full credit only if new tests fail before implementation and pass after it. Keep the old `dns` fault and stored report schema valid.
 
 **D.** Only B—C is a bridge. B is the only articulation. One parallel cable is the reverse of the DFS tree cable. The other lowers low[B] to discovery[A]. Skipping both makes A—B look like a bridge.
 
-**E.** Median wall time in milliseconds, separate tracemalloc peak in KiB. The script excludes HTTP, SQL, UI and generation. Four groups in five fail, so always predicting failure scores 80% but misses every valid path. Memoizing per-snapshot VLAN connectivity or source-port trees can reduce repeat searches. Invalidate on cable, port, VLAN or device changes. Preserve predecessor cable IDs for traces.
+**E.** The gate tests 160 scenarios including normal operation (7/7 to 7/7). Primary loss is 7/7 to 3/7 and the proposal exits 1 (`BLOCK`). The restored backup route clears new regressions but still receives `WARNING` because of existing fault exposure. The forwarding benchmark measures median wall time in milliseconds and separate tracemalloc peak in KiB, excluding HTTP, SQL, UI and generation. Four groups in five fail, so always predicting failure scores 80% but misses every valid path. A per-snapshot VLAN-connectivity cache must invalidate on cable, port, VLAN or device changes. Preserve cable IDs for traces.
 
 A suggested mastery threshold is 80/100 with working regression tests and an explanation of the difference between physical and forwarding reachability.
 

@@ -5,7 +5,7 @@
 | Time | Action | Explanation |
 |---|---|---|
 | 0:00–0:40 | Open the live site and point out the campus topology and seven baseline requirements. | Define the expected services and the explicit deny policies before discussing routes. |
-| 0:40–1:40 | Open Change gate, load the backup-route-removed proposal, run the comparison and inspect Primary. | Normal operation passes 7/7. With primary loss the accepted model still passes 7/7 and the proposal passes 3/7. |
+| 0:40–1:40 | Open Change gate, load the backup-route-removed proposal and select dual failures, run the comparison and inspect Primary. | Normal operation passes 7/7. With primary loss the accepted model still passes 7/7 and the proposal passes 3/7. The gate evaluates 160 matched cases. |
 | 1:40–2:20 | Inspect a lab-to-portal failure and animate the request and reply. | The request takes Backup. Core R2 cannot return traffic to the labs. The physical topology stays connected. |
 | 2:20–3:00 | Preview the verified correction and retest. | Reinstalling the backup return route clears all newly introduced failures. Existing single points of failure produce an honest warning. |
 | 3:00–3:50 | Open the lab editor and try an IPv6, OSPF, or dependency example. | Explain the selected model, its controls and its limits. A DNS prerequisite can propagate a service failure to the exam portal. |

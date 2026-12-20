@@ -99,7 +99,7 @@ recheck = api("/change-gate", {"before": base, "after": repair, "max_faults": 2}
 print(recheck["decision"])  # WARNING (pre-existing fault exposure)
 ```
 
-Interactive inputs allow up to 64 devices, 256 interface and static-route rows, 128 rules, 64 checks and 64 dependencies. The gate additionally limits input to 32 devices and 24 checks per side, 256 shared scenarios and a 3.5 MB report. The offline CLI supports larger scenario budgets. See [change gate semantics](CHANGE_GATE.md) and [network model extensions](NETWORK_EXTENSIONS.md).
+Interactive inputs allow up to 64 devices, 256 interface and static-route rows, 128 rules, 64 checks, 64 dependencies and 512 potential application/prerequisite exchanges per topology. The gate additionally limits input to 32 devices and 24 checks per side, 256 shared scenarios and an estimated 150,000 exchanges including possible correction trials. It checks a 20-second work deadline between evaluations to stay within the deployed function budget. Analysis responses are limited to 3.5 MB. The offline CLI supports larger scenario budgets. See [change gate semantics](CHANGE_GATE.md) and [network model extensions](NETWORK_EXTENSIONS.md).
 
 ## Fault targets
 
@@ -137,6 +137,8 @@ The comparison lists IDs of checks in these categories.
 Changing a check's source, destination, service or expectation under the same ID counts as removing and adding intent. A label change alone preserves identity. An empty regression list can coexist with preexisting failures or removed checks. Inspect the full `after.checks` and `removed` before concluding that a change meets requirements.
 
 New comparison payloads carry `engine_version`. Stored reports from the initial release can have a null version. Reading a saved report preserves its original traces and outcomes.
+
+Version 2.0.1 adds `forward_reason` and `reverse_reason` to check results (an empty string indicates successful delivery, null indicates absent or legacy evidence) and `dependency_paths` for separate prerequisite exchanges. Each gate scenario also returns `blocking`, its deduplicated violation identities. Removing a safeguard is counted in normal operation. Dual replay accepts only link, router or switch faults, matching the gate's stated coverage.
 
 ## Errors and retries
 

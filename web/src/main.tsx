@@ -43,21 +43,20 @@ import {
   type GateScenario,
   scenarioName,
 } from './model'
-import {
-  Checks,
-  DeviceDetails,
-  GraphDetails,
-  Modal,
-  Changes,
-  Rehearsal,
-} from './Inspect'
+import { Checks, DeviceDetails, GraphDetails, Modal, Changes, Rehearsal } from './Inspect'
 import { Editor, Simulator } from './Forms'
 import { Versions, Reports, versionName } from './History'
 import { Gate } from './Gate'
 import { Workbench } from './Workbench'
 const Network = lazy(() => import('./Network'))
 
-const tabs = { Topology: NetworkIcon, 'Change gate': ShieldCheck, Workbench: Wrench, Versions: GitBranch, Reports: FileText }
+const tabs = {
+  Topology: NetworkIcon,
+  'Change gate': ShieldCheck,
+  Workbench: Wrench,
+  Versions: GitBranch,
+  Reports: FileText,
+}
 type Tab = keyof typeof tabs
 type Dialog =
   | 'Simulate failure'
@@ -96,6 +95,8 @@ function App() {
   const [draft, setDraft] = useState<Topology>()
   const [gateDraft, setGateDraft] = useState<{ label: string; topology: Topology }>()
   const [gateReset, setGateReset] = useState(0)
+  const [guidedGate, setGuidedGate] = useState(false)
+  const [workbenchBusy, setWorkbenchBusy] = useState(false)
   const [dark, setDark] = useState(() => localStorage.getItem('routeproof-theme') === 'dark')
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light'
@@ -111,9 +112,7 @@ function App() {
       await action()
       if (closeDialog) setModal(undefined)
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : 'Request failed. Check the local API.',
-      )
+      setError(e instanceof Error ? e.message : 'Request failed. Check the local API.')
     } finally {
       setBusy(false)
     }
@@ -133,26 +132,20 @@ function App() {
       all<Project>('/projects'),
     ])
     const project = projects.find((p) => p.id === id) ?? projects[0]
-    if (!project)
-      throw new Error(
-        'No projects found. Restart the API to load the campus sample.',
-      )
+    if (!project) throw new Error('No projects found. Restart the API to load the campus sample.')
     const base = '/projects/' + project.id
     const [versions, runs] = await Promise.all([
       all<Version>(base + '/snapshots'),
-      publicDemo
-        ? sessionRuns.current
-        : all<HistoryItem>(base + '/simulations'),
+      publicDemo ? sessionRuns.current : all<HistoryItem>(base + '/simulations'),
     ])
-    const demoBaseline = publicDemo
-      ? versions.find((v) => v.parent_id === null)?.id
-      : undefined
+    const demoBaseline = publicDemo ? versions.find((v) => v.parent_id === null)?.id : undefined
     const snapshot = await request<Snapshot>(
       '/snapshots/' + (snapshotId ?? demoBaseline ?? project.latest_id),
     )
     setWorkspace({ publicDemo, projects, project, versions, runs, snapshot })
     setDraft(undefined)
     setGateDraft(undefined)
+    setGuidedGate(false)
     setGateReset((v) => v + 1)
     display()
   }
@@ -167,10 +160,7 @@ function App() {
         {error ? (
           <>
             <p role="alert">{error}</p>
-            <button
-              className="primary"
-              onClick={() => perform(() => loadProject())}
-            >
+            <button className="primary" onClick={() => perform(() => loadProject())}>
               Retry
             </button>
           </>
@@ -186,8 +176,7 @@ function App() {
   const analysis = scenario?.report.after ?? snapshot.analysis
   const { checks, graph } = analysis
   const failed = checks.filter((c) => !c.passed)
-  const current =
-    checks.find((c) => c.id === selected) ?? failed[0] ?? checks[0]
+  const current = checks.find((c) => c.id === selected) ?? failed[0] ?? checks[0]
   const showVersion = (id: number) => perform(() => loadProject(project.id, id))
 
   function save(name: string, data: Topology) {
@@ -199,20 +188,15 @@ function App() {
         })
         await loadProject(created.id)
       } else {
-        const created = await request<Snapshot>(
-          '/projects/' + project.id + '/snapshots',
-          {
-            name,
-            topology: data,
-            parent_id: snapshot.id,
-          },
-        )
+        const created = await request<Snapshot>('/projects/' + project.id + '/snapshots', {
+          name,
+          topology: data,
+          parent_id: snapshot.id,
+        })
         const revisedProject = { ...project, latest_id: created.id }
         setWorkspace({
           ...active,
-          projects: projects.map((p) =>
-            p.id === project.id ? revisedProject : p,
-          ),
+          projects: projects.map((p) => (p.id === project.id ? revisedProject : p)),
           project: revisedProject,
           versions: [created, ...versions],
           snapshot: created,
@@ -240,10 +224,7 @@ function App() {
         display(simulationView(run))
         return
       }
-      const run = await request<Simulation>(
-        '/snapshots/' + snapshot.id + '/simulate',
-        failure,
-      )
+      const run = await request<Simulation>('/snapshots/' + snapshot.id + '/simulate', failure)
       setWorkspace({ ...active, runs: [run, ...runs] })
       display(simulationView(run))
     })
@@ -256,7 +237,11 @@ function App() {
   }
   function inspectGate(before: Topology, after: Topology, row: GateScenario) {
     void perform(async () => {
-      const preview = await request<Preview>('/change-gate/scenario', { before, after, faults: row.faults })
+      const preview = await request<Preview>('/change-gate/scenario', {
+        before,
+        after,
+        faults: row.faults,
+      })
       display({ ...preview, title: 'Gate evidence · ' + scenarioName(row.faults) })
       select(row.regressions[0] ?? row.issues[0]?.id)
       showDetail(!!row.issues.length)
@@ -269,6 +254,7 @@ function App() {
   }
   function demo() {
     setGateDraft(undefined)
+    setGuidedGate(true)
     setGateReset((v) => v + 1)
     setModal(undefined)
     setTab('Change gate')
@@ -279,11 +265,7 @@ function App() {
   }
   function runRehearsal() {
     void perform(async () => {
-      setRehearsal(
-        await request<RehearsalReport>(
-          '/snapshots/' + snapshot.id + '/rehearsal',
-        ),
-      )
+      setRehearsal(await request<RehearsalReport>('/snapshots/' + snapshot.id + '/rehearsal'))
       setModal('Fault rehearsal')
     }, false)
   }
@@ -318,9 +300,7 @@ function App() {
   }
   function rollback(to: number) {
     void perform(async () => {
-      const preview = await request<Preview>(
-        '/snapshots/' + snapshot.id + '/rollback?target=' + to,
-      )
+      const preview = await request<Preview>('/snapshots/' + snapshot.id + '/rollback?target=' + to)
       display({
         ...preview,
         title: 'Rollback preview · #' + snapshot.id + ' → #' + to,
@@ -340,7 +320,7 @@ function App() {
   )
   return (
     <>
-      <header inert={busy}>
+      <header inert={busy || workbenchBusy}>
         <div className="wrap bar">
           <div className="brand">
             <img src="/mark.svg" width={34} height={34} alt="" />
@@ -364,15 +344,20 @@ function App() {
             ))}
           </nav>
           <div className="inline project">
-            <button className="icon themeButton" aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'} title={dark ? 'Switch to light theme' : 'Switch to dark theme'} onClick={() => setDark(!dark)}>{dark ? <Sun/> : <Moon/>}</button>
+            <button
+              className="icon themeButton"
+              aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
+              title={dark ? 'Switch to light theme' : 'Switch to dark theme'}
+              onClick={() => setDark(!dark)}
+            >
+              {dark ? <Sun /> : <Moon />}
+            </button>
             <label className="picker">
               <Box size={17} />
               <select
                 value={project.id}
                 aria-label="Project"
-                onChange={(e) =>
-                  perform(() => loadProject(Number(e.target.value)))
-                }
+                onChange={(e) => perform(() => loadProject(Number(e.target.value)))}
               >
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -398,7 +383,15 @@ function App() {
       <main className="wrap" inert={busy}>
         {!modal && warning}
         {publicDemo && (
-          <div className="scenario public-demo"><div><strong>Public demo</strong> · Explore synthetic configurations and retain evidence with exports.</div><button className="textButton" onClick={resetDemo}><RotateCcw size={14}/> Reset demo</button></div>
+          <div className="scenario public-demo">
+            <div>
+              <strong>Public demo</strong> · Explore synthetic configurations and retain evidence
+              with exports.
+            </div>
+            <button className="textButton" disabled={workbenchBusy} onClick={resetDemo}>
+              <RotateCcw size={14} /> Reset demo
+            </button>
+          </div>
         )}
         {tab === 'Topology' && (
           <>
@@ -437,10 +430,7 @@ function App() {
                       Back to snapshot
                     </button>
                     {!publicDemo && (
-                      <button
-                        className="primary"
-                        onClick={() => open('New snapshot')}
-                      >
+                      <button className="primary" onClick={() => open('New snapshot')}>
                         <Save size={16} />
                         Save as snapshot
                       </button>
@@ -457,10 +447,7 @@ function App() {
                       >
                         {versions.map((v) => (
                           <option key={v.id} value={v.id}>
-                            {versions.some(
-                              (other) =>
-                                v.id !== other.id && v.name === other.name,
-                            )
+                            {versions.some((other) => v.id !== other.id && v.name === other.name)
                               ? versionName(v)
                               : v.name}
                           </option>
@@ -468,17 +455,11 @@ function App() {
                       </select>
                       <ChevronDown size={15} />
                     </label>
-                    <button
-                      className="secondary rehearse"
-                      onClick={runRehearsal}
-                    >
+                    <button className="secondary rehearse" onClick={runRehearsal}>
                       <ClipboardList size={17} />
                       Rehearse faults
                     </button>
-                    <button
-                      className="primary"
-                      onClick={() => open('Simulate failure')}
-                    >
+                    <button className="primary" onClick={() => open('Simulate failure')}>
                       <FlaskConical size={17} />
                       Simulate failure
                     </button>
@@ -486,23 +467,57 @@ function App() {
                 )}
               </div>
             </div>
-            {!scenario && <div className="overview">
-              <div className="card overviewMetric"><span>Policy requirements</span><strong>{checks.length - failed.length}<small>/{checks.length}</small></strong><span>{failed.length ? failed.length + ' failed checks' : 'Checks passing'}</span></div>
-              <div className="card overviewMetric"><span>Network assets</span><strong>{topology.devices.length}</strong><span>{topology.links.length} modeled links</span></div>
-              <div className="card overviewMetric"><span>Physical redundancy</span><strong>{graph.components.length}</strong><span>Connected component{graph.components.length === 1 ? '' : 's'} · {graph.bridges.length} bridges</span></div>
-              <div className="overviewCta"><div><span className="eyebrow">Change assurance</span><strong>Will your backup still work?</strong><p>Test a proposed change against matched failures.</p><button className="light" onClick={() => open('Guided demo')}><PlayCircle size={16}/> Guided demo</button></div><button className="icon overviewArrow" aria-label="Open change gate" onClick={() => setTab('Change gate')}><GitCompareArrows/></button></div>
-            </div>}
+            {!scenario && (
+              <div className="overview">
+                <div className="card overviewMetric">
+                  <span>Policy requirements</span>
+                  <strong>
+                    {checks.length - failed.length}
+                    <small>/{checks.length}</small>
+                  </strong>
+                  <span>{failed.length ? failed.length + ' failed checks' : 'Checks passing'}</span>
+                </div>
+                <div className="card overviewMetric">
+                  <span>Network assets</span>
+                  <strong>{topology.devices.length}</strong>
+                  <span>{topology.links.length} modeled links</span>
+                </div>
+                <div className="card overviewMetric">
+                  <span>Physical redundancy</span>
+                  <strong>{graph.components.length}</strong>
+                  <span>
+                    Connected component{graph.components.length === 1 ? '' : 's'} ·{' '}
+                    {graph.bridges.length} bridges
+                  </span>
+                </div>
+                <div className="overviewCta">
+                  <div>
+                    <span className="eyebrow">Change assurance</span>
+                    <strong>Will your backup still work?</strong>
+                    <p>Test a proposed change against matched failures.</p>
+                    <button className="light" onClick={() => open('Guided demo')}>
+                      <PlayCircle size={16} /> Guided demo
+                    </button>
+                  </div>
+                  <button
+                    className="icon overviewArrow"
+                    aria-label="Open change gate"
+                    onClick={() => setTab('Change gate')}
+                  >
+                    <GitCompareArrows />
+                  </button>
+                </div>
+              </div>
+            )}
             {scenario && (
               <div className="scenario">
                 <strong>
-                  {scenario.simulationId
-                    ? 'Simulation #' + scenario.simulationId
-                    : 'Preview'}
+                  {scenario.simulationId ? 'Simulation #' + scenario.simulationId : 'Preview'}
                 </strong>
                 <span>
                   {scenario.report.regressions.length} regressions ·{' '}
-                  {scenario.report.rerouted.length} rerouted ·{' '}
-                  {scenario.report.recoveries.length} recoveries
+                  {scenario.report.rerouted.length} rerouted · {scenario.report.recoveries.length}{' '}
+                  recoveries
                 </span>
                 <a href="#impact">View impact report ↓</a>
               </div>
@@ -559,29 +574,49 @@ function App() {
             rollback={rollback}
           />
         )}
-        {tab === 'Reports' && (
-          <Reports runs={runs} open={openReport} publicDemo={publicDemo} />
-        )}
+        {tab === 'Reports' && <Reports runs={runs} open={openReport} publicDemo={publicDemo} />}
         <div hidden={tab !== 'Change gate'}>
-          <Gate key={project.id + ':' + gateReset} current={snapshot} versions={versions} draft={gateDraft} inspect={inspectGate} edit={workbench}/>
+          <Gate
+            key={project.id + ':' + gateReset}
+            current={snapshot}
+            versions={versions}
+            draft={gateDraft}
+            guided={guidedGate}
+            inspect={inspectGate}
+            edit={workbench}
+          />
         </div>
-        {tab === 'Workbench' && draft && <Workbench draft={draft} change={setDraft} validate={(preview) => display({ ...preview, title: 'Validated workbench draft' })} gate={(topology) => { setGateDraft({ label: 'Workbench revision', topology }); setTab('Change gate') }} save={publicDemo ? undefined : save}/>}
+        {draft && (
+          <div hidden={tab !== 'Workbench'}>
+            <Workbench
+              draft={draft}
+              change={setDraft}
+              onBusy={setWorkbenchBusy}
+              validate={(preview) => display({ ...preview, title: 'Validated workbench draft' })}
+              gate={(topology) => {
+                setGateDraft({ label: 'Workbench revision', topology })
+                setTab('Change gate')
+              }}
+              save={publicDemo ? undefined : save}
+            />
+          </div>
+        )}
       </main>
       {modal && (
         <Modal
           title={typeof modal === 'string' ? modal : modal.label}
           close={() => open()}
-          large={
-            modal === 'New project' ||
-            modal === 'New snapshot' ||
-            modal === 'Fault rehearsal'
-          }
+          large={modal === 'New project' || modal === 'New snapshot' || modal === 'Fault rehearsal'}
         >
           {warning}
           {busy && <p role="status">Processing…</p>}
           <div inert={busy}>
             {typeof modal !== 'string' ? (
-              <DeviceDetails device={modal} topology={topology} activeRoutes={analysis.routing_tables?.[modal.id]} />
+              <DeviceDetails
+                device={modal}
+                topology={topology}
+                activeRoutes={analysis.routing_tables?.[modal.id]}
+              />
             ) : modal === 'Simulate failure' ? (
               <Simulator
                 topology={topology}
@@ -601,15 +636,27 @@ function App() {
             ) : modal === 'Guided demo' ? (
               <div className="details guide">
                 <p>See why a healthy topology can hide the loss of a backup return route.</p>
-                <ol><li><strong>Compare configurations.</strong> Open the gate with the baseline and backup-route removal proposal. Select Validate change.</li><li><strong>Inspect the primary cable failure.</strong> Check the before/after counts and expand the new return-path failures.</li><li><strong>Verify the correction.</strong> Retest the restored route to confirm the introduced regressions disappear. Open the scenario trace to see the modeled forwarding hops.</li></ol>
-                <button className="primary" onClick={demo}><PlayCircle size={17}/> Start demo</button>
+                <ol>
+                  <li>
+                    <strong>Compare configurations.</strong> Open the gate with the baseline and
+                    backup-route removal proposal. Select Validate change.
+                  </li>
+                  <li>
+                    <strong>Inspect the primary cable failure.</strong> Check the before/after
+                    counts and expand the new return-path failures.
+                  </li>
+                  <li>
+                    <strong>Verify the correction.</strong> Retest the restored route to confirm the
+                    introduced regressions disappear. Open the scenario trace to see the modeled
+                    forwarding hops.
+                  </li>
+                </ol>
+                <button className="primary" onClick={demo}>
+                  <PlayCircle size={17} /> Start demo
+                </button>
               </div>
             ) : (
-              <Editor
-                project={modal === 'New project'}
-                initial={topology}
-                save={save}
-              />
+              <Editor project={modal === 'New project'} initial={topology} save={save} />
             )}
           </div>
         </Modal>

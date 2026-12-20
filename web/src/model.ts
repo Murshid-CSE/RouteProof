@@ -50,6 +50,19 @@ export type Topology = {
   dependencies?: Dependency[]
 }
 
+export type DependencyTrace = {
+  destination: string
+  service: string
+  forward: string[]
+  reverse: string[]
+  forward_links: string[]
+  reverse_links: string[]
+  forward_reason: string
+  reverse_reason?: string | null
+  reason: string
+  passed: boolean
+}
+
 export type Result = {
   id: string
   label: string
@@ -65,10 +78,22 @@ export type Result = {
   steps: string[]
   forward_links: string[]
   reverse_links: string[]
+  forward_reason?: string | null
+  reverse_reason?: string | null
+  dependency_paths?: DependencyTrace[]
 }
 
 export type Analysis = {
-  routing_tables?: Record<string, { prefix: string; port: string; via: string | null; metric: number; protocol: 'connected' | 'static' | 'ospf' }[]> | null
+  routing_tables?: Record<
+    string,
+    {
+      prefix: string
+      port: string
+      via: string | null
+      metric: number
+      protocol: 'connected' | 'static' | 'ospf'
+    }[]
+  > | null
   graph: {
     components: string[][]
     bridges: string[][]
@@ -106,6 +131,7 @@ export const failures = {
   router: 'Router failure',
   switch: 'Switch failure',
   link: 'Link failure',
+  interface: 'Interface failure',
   route: 'Missing route',
   vlan: 'VLAN isolation',
   subnet: 'Incorrect subnet',
@@ -123,6 +149,7 @@ export type GateScenario = {
   rerouted: string[]
   added: string[]
   removed: string[]
+  blocking: string[]
   issues: Result[]
 }
 export type Correction = {
@@ -145,9 +172,13 @@ export type GateReport = {
 }
 
 export const faultName = (fault: GateFault) =>
-  (fault.kind === 'interface' ? 'Interface failure' : failures[fault.kind]) + ' · ' + fault.target + (fault.attachments?.length ? ' (' + fault.attachments.join(' ↔ ') + ')' : '')
+  (fault.kind === 'interface' ? 'Interface failure' : failures[fault.kind]) +
+  ' · ' +
+  fault.target +
+  (fault.attachments?.length ? ' (' + fault.attachments.join(' ↔ ') + ')' : '')
 
-export const scenarioName = (faults: GateFault[]) => faults.length ? faults.map(faultName).join(' + ') : 'Normal operation'
+export const scenarioName = (faults: GateFault[]) =>
+  faults.length ? faults.map(faultName).join(' + ') : 'Normal operation'
 export type HistoryItem = {
   id: number
   snapshot_id: number
@@ -182,26 +213,25 @@ export function targets(topology: Topology, kind: Kind): [string, string][] {
         .filter((d) => d.kind === kind && d.up)
         .map((d) => [d.id, d.label + ' (' + d.id + ')'])
     case 'link':
-      return links
-        .filter((l) => l.up)
-        .map((l) => [l.id, l.id + ' · ' + l.a + ' ↔ ' + l.b])
+      return links.filter((l) => l.up).map((l) => [l.id, l.id + ' · ' + l.a + ' ↔ ' + l.b])
     case 'route':
       return devices.flatMap((d) =>
         d.routes.map(
           (r, i) =>
             [
               d.id + ':' + i,
-              d.label +
-                ' · ' +
-                r.prefix +
-                ' via ' +
-                r.via +
-                ' (' +
-                r.port +
-                ')',
+              d.label + ' · ' + r.prefix + ' via ' + r.via + ' (' + r.port + ')',
             ] as [string, string],
         ),
       )
+    case 'interface':
+      return devices
+        .filter((d) => d.up)
+        .flatMap((d) =>
+          d.interfaces
+            .filter((p) => p.up)
+            .map((p) => [d.id + ':' + p.name, d.label + ' · ' + p.name] as [string, string]),
+        )
     case 'vlan':
     case 'subnet':
       return devices.flatMap((d) =>
@@ -211,11 +241,7 @@ export function targets(topology: Topology, kind: Kind): [string, string][] {
             (p) =>
               [
                 d.id + ':' + p.name,
-                d.label +
-                  ' · ' +
-                  p.name +
-                  ' · ' +
-                  (kind === 'vlan' ? 'VLAN ' + p.vlan : p.ip),
+                d.label + ' · ' + p.name + ' · ' + (kind === 'vlan' ? 'VLAN ' + p.vlan : p.ip),
               ] as [string, string],
           ),
       )

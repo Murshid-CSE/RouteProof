@@ -109,6 +109,7 @@ class IOSImport:
         self.routes: list[RouteCommand] = []
         self.declared_ports = set()
         self.configured_addresses = set()
+        self.has_config = False
 
     def port(self, name):
         target = self.port_map.get(name, name.replace("/", "_"))
@@ -137,11 +138,13 @@ class IOSImport:
             if port.name in self.declared_ports:
                 raise ValueError(f"Duplicate interface section {port.name}")
             self.declared_ports.add(port.name)
+            self.has_config = True
             self.context = ("interface", port.name)
         elif tokens[:2] in (["ip", "route"], ["ipv6", "route"]):
             self.router_only()
             family = 4 if command == "ip" else 6
             self.routes.append(RouteCommand(family, tokens[2:], number))
+            self.has_config = True
             self.context = ("global", "")
         elif tokens[:3] == ["ip", "access-list", "extended"] and len(tokens) == 4:
             self.router_only()
@@ -149,6 +152,7 @@ class IOSImport:
             if name in self.acls:
                 raise ValueError(f"Duplicate ACL section {name}")
             self.acls[name] = []
+            self.has_config = True
             self.context = ("acl", name)
         elif command == "vlan" and len(tokens) == 2:
             self.switch_only()
@@ -156,6 +160,7 @@ class IOSImport:
             if not 1 <= vlan <= 4094:
                 raise ValueError("VLAN must be in the range 1–4094")
             self.context = ("vlan", tokens[1])
+            self.has_config = True
         elif tokens == ["ipv6", "unicast-routing"]:
             self.router_only()
             self.context = ("global", "")
@@ -256,6 +261,10 @@ class IOSImport:
         return Route(prefix=prefix, via=hop, port=port.name, metric=metric)
 
     def finish(self):
+        if not self.has_config:
+            raise ValueError(
+                "No supported interface, route, ACL or VLAN configuration was found."
+            )
         routes = []
         for command in self.routes:
             try:

@@ -3,7 +3,7 @@
 Answer each question aloud before reading the explanation. For a technical round,
 draw the relevant ports, choose a specific source and destination, then walk the
 interviewer through the decision that changes the outcome. The examples use
-synthetic addresses. Proposed extensions are identified as such.
+synthetic addresses. These first 100 questions cover the original architecture and fundamentals. Continue with the [version 2 interview questions](INTERVIEW_V2.md) for the change gate, IPv6, OSPF, configuration import and the audit fixes.
 
 ## Product and architecture
 
@@ -17,7 +17,7 @@ synthetic addresses. Proposed extensions are identified as such.
 
 3. **Why use a structured topology instead of parsing vendor configurations?**
 
-   JSON makes configuration choices visible and lets the same validated object drive the UI, graph and forwarding engine. The cost is manual translation. A vendor command with no equivalent in the schema cannot be assumed to carry over.
+   JSON makes configuration choices visible and lets the same validated object drive the UI, graph and forwarding engine. Version 2 imports a documented Cisco-style subset into this model. Unsupported commands produce errors. Vendor-specific behavior outside the model requires independent validation.
 
 4. **What separates the physical graph from the forwarding model?**
 
@@ -59,7 +59,7 @@ synthetic addresses. Proposed extensions are identified as such.
 
 13. **Which entry wins for `10.1.2.3` given `10.0.0.0/8` at metric 1 and `10.1.0.0/16` at metric 100?**
 
-    The matching /16 wins. `routing.select` minimizes the pair of negative prefix length and metric, so the lower metric matters only among equally specific matches.
+    The matching /16 wins. `routing.select` orders by negative prefix length, protocol preference (connected, static, OSPF-style), metric, then insertion order. The lower metric matters among equally specific matches from the same route source.
 
 14. **How does the model handle an exact tie?**
 
@@ -75,7 +75,7 @@ synthetic addresses. Proposed extensions are identified as such.
 
 17. **Can a static entry override a connected route?**
 
-    Yes, if it matches a more specific prefix. For equal prefixes RouteProof gives connected entries metric zero and validates static metrics as positive. That preference is a simplification of route installation on actual platforms.
+    Yes, if it matches a more specific prefix. For equal prefixes RouteProof explicitly prefers connected entries over static routes, then modeled OSPF routes. Metrics break ties within a protocol. That preference is a simplification of route installation on actual platforms.
 
 18. **What happens if a gateway equals the sender's interface IP?**
 
@@ -139,7 +139,7 @@ synthetic addresses. Proposed extensions are identified as such.
 
 32. **What conditions make this permit check pass?**
 
-    The request must reach the exam endpoint, the endpoint must list `https` and the reply must get back to Lab A. The result describes modeled availability. It says nothing about TLS certificates, application latency or exam login.
+    The request must reach the exam endpoint, the endpoint must list `https` and the reply must get back to Lab A. Any declared service prerequisites must also pass from the original client. The result describes modeled availability. It does not measure TLS certificates, application latency or exam login.
 
 33. **Why compute the reply independently instead of reversing the request list?**
 
@@ -201,7 +201,7 @@ synthetic addresses. Proposed extensions are identified as such.
 
 47. **Would lowering the cost of the campus backup cable to one force IP failover?**
 
-    No. A cable cost changes the physical distance calculation. Edge still prefers metric 5 over metric 50 on equal prefixes. The model has no routing protocol translating cable costs into static metrics.
+    On the static campus, no. A cable cost changes the physical distance calculation. Edge still prefers metric 5 over metric 50 on equal prefixes. On the OSPF-enabled example, link costs also determine the modeled SPF routes, so changing cost can change forwarding there.
 
 48. **What does the low-link value of a DFS vertex mean?**
 

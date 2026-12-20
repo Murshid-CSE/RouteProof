@@ -255,7 +255,7 @@ class Network:
         """Visit each transitive dependency once from the original client."""
         queue = deque(self.dependencies[dst, service])
         visited = set()
-        steps = []
+        steps, paths = [], []
         while queue:
             prerequisite = queue.popleft()
             if prerequisite in visited:
@@ -263,18 +263,35 @@ class Network:
             visited.add(prerequisite)
             destination, name = prerequisite
             forward = self.trace(src, destination, name)
-            _, detail, reason, fix = self.delivery(src, destination, name, forward)
+            reverse, detail, reason, fix = self.delivery(
+                src, destination, name, forward
+            )
+            paths.append(
+                {
+                    "destination": destination,
+                    "service": name,
+                    "forward": forward.nodes,
+                    "reverse": reverse.nodes,
+                    "forward_links": forward.links,
+                    "reverse_links": reverse.links,
+                    "forward_reason": forward.reason,
+                    "reverse_reason": reverse.reason if reverse.nodes else None,
+                    "reason": reason or "Request and reply delivered",
+                    "passed": not reason,
+                }
+            )
             label = f"Dependency {destination} ({name})"
             steps.extend([f"{label}: request", *forward.steps, *detail])
             if reason:
-                return steps, f"{label} failed. {reason}", fix
+                return steps, paths, f"{label} failed. {reason}", fix
             steps.append(f"{label}: request and reply delivered")
             queue.extend(self.dependencies[prerequisite])
-        return steps, "", ""
+        return steps, paths, "", ""
 
     def check(self, c: Check):
         forward = self.trace(c.source, c.destination, c.service)
         reverse = Trace()
+        dependency_paths = []
         steps = ["Request", *forward.steps]
         reason, fix = forward.reason, forward.fix
         passed = False
@@ -292,7 +309,7 @@ class Network:
             )
             steps.extend(detail)
             if not reason:
-                detail, reason, fix = self.prerequisites(
+                detail, dependency_paths, reason, fix = self.prerequisites(
                     c.source, c.destination, c.service
                 )
                 steps.extend(detail)
@@ -308,4 +325,7 @@ class Network:
             steps=steps,
             forward_links=forward.links,
             reverse_links=reverse.links,
+            forward_reason=forward.reason,
+            reverse_reason=reverse.reason if reverse.nodes else None,
+            dependency_paths=dependency_paths,
         )

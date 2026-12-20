@@ -1,6 +1,6 @@
 # Verification record and résumé evidence
 
-This table records the initial release. See the [1.1 release audit](RELEASE_AUDIT.md) for subsequent fixes and [version 2.0 verification](V2_RELEASE.md) for the differential validator and new networking models. Pytest used Python 3.11.9 on Windows. Browser tests used Chromium through Playwright and the production web bundle. Docker Desktop ran the Linux application and PostgreSQL 17 containers on the same computer.
+This table records the initial release. See the [1.1 release audit](RELEASE_AUDIT.md), [version 2.0 verification](V2_RELEASE.md) and [final 2.0.1 audit](FINAL_AUDIT.md) for the latest fixes and measured results. The [placement kit](PLACEMENT.md) contains current résumé options and interview preparation. Pytest used Python 3.11.9 on Windows. Browser tests used Chromium through Playwright and the production web bundle. Docker Desktop ran the Linux application and PostgreSQL 17 containers on the same computer.
 
 | Check | Observed result | What it covers |
 |---|---|---|

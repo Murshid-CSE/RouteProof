@@ -32,6 +32,7 @@ type Props = {
 // so the same route can be followed from top to bottom without tiny labels.
 function positionGraph(cy: Core, devices: Device[]) {
   cy.resize()
+  if (cy.width() < 1 || cy.height() < 1) return
   const tall = cy.width() < 570
   const width = tall ? cy.height() : cy.width()
   const height = tall ? cy.width() : cy.height()
@@ -152,14 +153,31 @@ export default function Network({ topology, check, failure, inspect, graph, onMo
   const instance = useRef<Core | null>(null)
   const [expanded, expand] = useState(false)
   const [direction, setDirection] = useState<'forward' | 'reverse'>('forward')
+  const [dependency, setDependency] = useState('main')
   const [step, setStep] = useState<number | null>(null)
   const [playing, setPlaying] = useState(false)
   const drag = useRef<{ id: string; x: number; y: number; moved: boolean } | null>(null)
   const suppressClick = useRef(false)
-  const reverse = direction === 'reverse' && !!check?.reverse.length
-  const path = reverse ? check?.reverse : check?.forward
-  const links = reverse ? check?.reverse_links : check?.forward_links
-  const failed = check && !check.passed
+  const dependencyTraces = check?.dependency_paths ?? []
+  const trace =
+    dependencyTraces.find((item) => `${item.destination}:${item.service}` === dependency) ?? check
+  const reverse = direction === 'reverse' && !!trace?.reverse.length
+  const path = reverse ? trace?.reverse : trace?.forward
+  const links = reverse ? trace?.reverse_links : trace?.forward_links
+  const directionReason = reverse ? trace?.reverse_reason : trace?.forward_reason
+  const expectedDeny = trace === check && !reverse && check?.expect === 'deny' && check.passed
+  // Legacy saved reports may not contain direction-specific status.
+  const failed =
+    !!trace && (directionReason != null ? !!directionReason && !expectedDeny : !trace.passed)
+  const completed =
+    directionReason === ''
+      ? (reverse ? 'Reply delivered.' : 'Request delivered.') +
+        (!trace?.passed && trace?.reason ? ` Requirement: ${trace.reason}` : '')
+      : directionReason
+        ? (reverse ? 'Return path failed. ' : '') + directionReason
+        : reverse || !trace?.reverse.length
+          ? (trace?.reason ?? 'End of path')
+          : 'Request path complete. Switch to the return path to inspect replies.'
   const shownPath = step === null ? path : path?.slice(0, step + 1)
   const shownLinks = step === null ? links : links?.slice(0, step)
   const route = new Set(shownPath)
@@ -168,10 +186,17 @@ export default function Network({ topology, check, failure, inspect, graph, onMo
   useEffect(() => {
     setStep(null)
     setPlaying(false)
-  }, [check?.id, topology, direction])
+  }, [check?.id, topology, direction, dependency])
+  useEffect(() => {
+    setDependency('main')
+    setDirection('forward')
+  }, [check?.id, topology])
   useEffect(() => {
     if (!playing || step === null) return
-    if (step >= lastStep) { setPlaying(false); return }
+    if (step >= lastStep) {
+      setPlaying(false)
+      return
+    }
     const timer = window.setTimeout(() => setStep(step + 1), 800)
     return () => window.clearTimeout(timer)
   }, [playing, step, lastStep])
@@ -252,10 +277,12 @@ export default function Network({ topology, check, failure, inspect, graph, onMo
     if (!active?.moved || !cy || !onMove) return
     suppressClick.current = true
     const tall = cy.width() < 570
-    const positions = Object.fromEntries(topology.devices.map((device) => {
-      const { x, y } = cy.getElementById(device.id).position()
-      return [device.id, { x: (tall ? y : x) / 100, y: (tall ? x : y) / 100 }]
-    }))
+    const positions = Object.fromEntries(
+      topology.devices.map((device) => {
+        const { x, y } = cy.getElementById(device.id).position()
+        return [device.id, { x: (tall ? y : x) / 100, y: (tall ? x : y) / 100 }]
+      }),
+    )
     onMove(positions)
   }
   const componentName = (id: string) => topology.devices.find((d) => d.id === id)?.label || id
@@ -269,7 +296,8 @@ export default function Network({ topology, check, failure, inspect, graph, onMo
         <div>
           <h2>Network topology</h2>
           <p className="muted">
-            {topology.devices.length} devices <span>·</span> {topology.links.length} links {onMove && '· Drag devices to arrange'}
+            {topology.devices.length} devices <span>·</span> {topology.links.length} links{' '}
+            {onMove && '· Drag devices to arrange'}
           </p>
         </div>
         <div className="inline">
@@ -294,7 +322,7 @@ export default function Network({ topology, check, failure, inspect, graph, onMo
             const server = d.services.length > 0 || d.id === serverId
             const impact =
               failed &&
-              (d.id === check.source || d.id === check.destination || path?.at(-1) === d.id)
+              (d.id === check?.source || d.id === trace?.destination || path?.at(-1) === d.id)
             const type = server ? 'server' : d.kind
             return (
               <button
@@ -309,11 +337,27 @@ export default function Network({ topology, check, failure, inspect, graph, onMo
                 }
                 title={d.label + ' · ' + type + ' · ' + (d.up ? 'Up' : 'Down')}
                 aria-label={'Inspect ' + d.label + ', ' + type + ', ' + (d.up ? 'up' : 'down')}
-                onPointerDown={onMove ? (event) => { suppressClick.current = false; drag.current = { id: d.id, x: event.clientX, y: event.clientY, moved: false }; event.currentTarget.setPointerCapture(event.pointerId) } : undefined}
+                onPointerDown={
+                  onMove
+                    ? (event) => {
+                        suppressClick.current = false
+                        drag.current = {
+                          id: d.id,
+                          x: event.clientX,
+                          y: event.clientY,
+                          moved: false,
+                        }
+                        event.currentTarget.setPointerCapture(event.pointerId)
+                      }
+                    : undefined
+                }
                 onPointerMove={onMove ? move : undefined}
                 onPointerUp={onMove ? finishDrag : undefined}
                 onPointerCancel={onMove ? finishDrag : undefined}
-                onClick={() => { if (!suppressClick.current) inspect(d); suppressClick.current = false }}
+                onClick={() => {
+                  if (!suppressClick.current) inspect(d)
+                  suppressClick.current = false
+                }}
               >
                 <span className="glyph">
                   <Glyph device={d} server={server} />
@@ -356,47 +400,125 @@ export default function Network({ topology, check, failure, inspect, graph, onMo
           </span>
           <span>
             <i className={'line' + (failed ? ' red' : '')} />
-            {failed ? 'Affected path' : 'Selected path'}
+            {expectedDeny ? 'Policy denied' : failed ? 'Affected path' : 'Selected path'}
           </span>
         </div>
       </div>
-      <footer className="routeBar">
-        <div className="inline">
-          <ArrowLeftRight size={17} />
-          <label className="direction">
-            <select
-              aria-label="Path direction"
-              value={reverse ? 'reverse' : 'forward'}
-              onChange={(e) => setDirection(e.target.value as typeof direction)}
+      {!onMove && (
+        <footer className="routeBar">
+          <div className="inline">
+            <ArrowLeftRight size={17} />
+            <label className="direction">
+              <select
+                aria-label="Path direction"
+                value={reverse ? 'reverse' : 'forward'}
+                onChange={(e) => setDirection(e.target.value as typeof direction)}
+              >
+                <option value="forward">Forward path</option>
+                <option value="reverse" disabled={!trace?.reverse.length}>
+                  Return path
+                </option>
+              </select>
+              <ChevronDown size={14} />
+            </label>
+            {!!dependencyTraces.length && (
+              <label className="direction">
+                <select
+                  aria-label="Trace subject"
+                  value={dependency}
+                  onChange={(e) => {
+                    setDependency(e.target.value)
+                    setDirection('forward')
+                  }}
+                >
+                  <option value="main">Application</option>
+                  {dependencyTraces.map((item) => (
+                    <option
+                      key={`${item.destination}:${item.service}`}
+                      value={`${item.destination}:${item.service}`}
+                    >
+                      {componentName(item.destination)} · {item.service.toUpperCase()}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={14} />
+              </label>
+            )}
+          </div>
+          <span className="pathText">
+            {path?.length
+              ? path.map((id, i) => (
+                  <span key={i}>
+                    {i > 0 && <b>→</b>}
+                    {componentName(id)}
+                  </span>
+                ))
+              : 'Select a policy check to view its path.'}
+          </span>
+        </footer>
+      )}
+      {!!path?.length && (
+        <div className="playback">
+          <div className="inline playbackControls">
+            <button
+              className="icon"
+              title="Restart packet trace"
+              aria-label="Restart packet trace"
+              onClick={() => {
+                setStep(0)
+                setPlaying(false)
+              }}
             >
-              <option value="forward">Forward path</option>
-              <option value="reverse" disabled={!check?.reverse.length}>
-                Return path
-              </option>
-            </select>
-            <ChevronDown size={14} />
-          </label>
+              <RotateCcw />
+            </button>
+            <button
+              className="icon"
+              title="Previous hop"
+              aria-label="Previous hop"
+              disabled={step === null || step === 0}
+              onClick={() => {
+                setPlaying(false)
+                setStep(Math.max(0, (step ?? 0) - 1))
+              }}
+            >
+              <SkipBack />
+            </button>
+            <button
+              className="primary playbackPlay"
+              aria-label={playing ? 'Pause packet trace' : 'Play packet trace'}
+              onClick={() => {
+                if (playing) setPlaying(false)
+                else {
+                  if (step === null || step >= lastStep) setStep(0)
+                  setPlaying(true)
+                }
+              }}
+            >
+              {playing ? <Pause size={15} /> : <Play size={15} />}
+              {playing ? 'Pause' : 'Play packet'}
+            </button>
+            <button
+              className="icon"
+              title="Next hop"
+              aria-label="Next hop"
+              disabled={step !== null && step >= lastStep}
+              onClick={() => {
+                setPlaying(false)
+                setStep(step === null ? 0 : Math.min(lastStep, step + 1))
+              }}
+            >
+              <SkipForward />
+            </button>
+          </div>
+          <p className="playbackText" aria-live="polite">
+            {step === null
+              ? 'Replay the selected packet path hop by hop.'
+              : step === lastStep
+                ? completed
+                : 'Hop ' + (step + 1) + '/' + path.length + ' · ' + componentName(path[step])}
+          </p>
         </div>
-        <span className="pathText">
-          {path?.length
-            ? path.map((id, i) => (
-                <span key={i}>
-                  {i > 0 && <b>→</b>}
-                  {componentName(id)}
-                </span>
-              ))
-            : 'Select a policy check to view its path.'}
-        </span>
-      </footer>
-      {!!path?.length && <div className="playback">
-        <div className="inline playbackControls">
-          <button className="icon" title="Restart packet trace" aria-label="Restart packet trace" onClick={() => { setStep(0); setPlaying(false) }}><RotateCcw /></button>
-          <button className="icon" title="Previous hop" aria-label="Previous hop" disabled={step === null || step === 0} onClick={() => { setPlaying(false); setStep(Math.max(0, (step ?? 0) - 1)) }}><SkipBack /></button>
-          <button className="primary playbackPlay" aria-label={playing ? 'Pause packet trace' : 'Play packet trace'} onClick={() => { if (playing) setPlaying(false); else { if (step === null || step >= lastStep) setStep(0); setPlaying(true) } }}>{playing ? <Pause size={15}/> : <Play size={15} />}{playing ? 'Pause' : 'Play packet'}</button>
-          <button className="icon" title="Next hop" aria-label="Next hop" disabled={step !== null && step >= lastStep} onClick={() => { setPlaying(false); setStep(step === null ? 0 : Math.min(lastStep, step + 1)) }}><SkipForward /></button>
-        </div>
-        <p className="playbackText" aria-live="polite">{step === null ? 'Replay the selected packet path hop by hop.' : step === lastStep ? (reverse || !check?.reverse.length ? (check?.reason ?? 'End of path') : 'Request path complete. Switch to the return path to inspect replies.') : 'Hop ' + (step + 1) + '/' + path.length + ' · ' + componentName(path[step])}</p>
-      </div>}
+      )}
     </section>
   )
 }

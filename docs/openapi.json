@@ -3,7 +3,7 @@
   "info": {
     "title": "RouteProof",
     "description": "Validate synthetic network changes, forwarding, intent and resilience.",
-    "version": "2.0.0"
+    "version": "2.0.1"
   },
   "paths": {
     "/api/health": {
@@ -2141,6 +2141,82 @@
         "title": "Dependency",
         "description": "A service prerequisite reached from the original client."
       },
+      "DependencyTrace": {
+        "properties": {
+          "destination": {
+            "type": "string",
+            "title": "Destination"
+          },
+          "service": {
+            "type": "string",
+            "title": "Service"
+          },
+          "forward": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Forward"
+          },
+          "reverse": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reverse"
+          },
+          "forward_links": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Forward Links"
+          },
+          "reverse_links": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reverse Links"
+          },
+          "forward_reason": {
+            "type": "string",
+            "title": "Forward Reason"
+          },
+          "reverse_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reverse Reason"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "passed": {
+            "type": "boolean",
+            "title": "Passed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "destination",
+          "service",
+          "forward",
+          "reverse",
+          "forward_links",
+          "reverse_links",
+          "forward_reason",
+          "reason",
+          "passed"
+        ],
+        "title": "DependencyTrace"
+      },
       "Device": {
         "properties": {
           "id": {
@@ -2346,15 +2422,20 @@
           },
           "target": {
             "type": "string",
+            "maxLength": 97,
+            "minLength": 1,
             "title": "Target"
           },
           "attachments": {
             "anyOf": [
               {
                 "items": {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 97,
+                  "minLength": 1
                 },
-                "type": "array"
+                "type": "array",
+                "maxItems": 2
               },
               {
                 "type": "null"
@@ -2516,6 +2597,13 @@
             "type": "array",
             "title": "Removed"
           },
+          "blocking": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Blocking"
+          },
           "issues": {
             "items": {
               "$ref": "#/components/schemas/Result"
@@ -2534,6 +2622,7 @@
           "rerouted",
           "added",
           "removed",
+          "blocking",
           "issues"
         ],
         "title": "GateScenario"
@@ -3021,6 +3110,35 @@
             },
             "type": "array",
             "title": "Steps"
+          },
+          "forward_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Forward Reason"
+          },
+          "reverse_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reverse Reason"
+          },
+          "dependency_paths": {
+            "items": {
+              "$ref": "#/components/schemas/DependencyTrace"
+            },
+            "type": "array",
+            "title": "Dependency Paths"
           }
         },
         "additionalProperties": true,

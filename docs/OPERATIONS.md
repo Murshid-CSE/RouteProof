@@ -103,8 +103,17 @@ RouteProof can also run on Vercel. The Vercel build uses the root `pyproject.tom
 
 Create a Docker web service for the repository. Use the root Dockerfile, the Free plan and the HTTP health check `/api/health`. Render serves the bundled dashboard and FastAPI under one HTTPS address. The image listens on the assigned `PORT` and allows the service's exact Render hostname.
 
-Set `ROUTEPROOF_PUBLIC_DEMO=1` and `DATABASE_URL=sqlite:////tmp/routeproof-demo.db`. The application seeds only the synthetic Meridian Campus baseline and two sample versions in this dedicated instance database. Simulation previews and fault rehearsal evaluate the real Python engine. Comparing versions and previewing a rollback work with the supplied snapshots. Report history lives in each browser tab, and visitors can download reports before leaving. Project creation, snapshot creation and persistent simulation writes are disabled in the hosted demo.
+Set `ROUTEPROOF_PUBLIC_DEMO=1` and `DATABASE_URL=sqlite:////tmp/routeproof-demo.db`. A fresh 2.0 instance seeds the synthetic Meridian Campus baseline and three sample versions in this dedicated database. Simulation previews and fault rehearsal evaluate the real Python engine. Comparing versions and previewing a rollback work with the supplied snapshots. Report history lives in each browser tab, and visitors can download reports before leaving. Project creation, snapshot creation and persistent simulation writes are disabled in the hosted demo.
 
 The free instance can sleep after idle periods. A cold start may take about a minute. The demo can recreate its fixture database after a restart. Keep the local PostgreSQL setup for durable or private work. [Render free service limits](https://render.com/docs/free)
 
 GitHub Actions checks the regular lab and the public demo. Render deploys separately from those checks. This configuration uses the Render-generated domain. A shared installation for real data would need authentication and per-project authorization.
+## Primary public demo on Vercel
+
+The portfolio site is deployed at [routeproof-lake.vercel.app](https://routeproof-lake.vercel.app) from the `main` branch of [Murshid-CSE/RouteProof](https://github.com/Murshid-CSE/RouteProof). The Vercel project uses FastAPI through `pyproject.toml`, Python 3.12 via `.python-version`, and the build hook `build_vercel.py` to compile Vite assets into `public/`. The `vercel.json` function configuration gives the API a 30-second execution budget. Pushing a tested commit triggers a new deployment on the existing connected Vercel project.
+
+The runtime enables public mode automatically when `VERCEL=1`. A fresh process seeds a temporary SQLite database; previews are independent of shared persistent storage. After a deployment, verify the root page, `/api/health`, `/openapi.json`, and the gate with a new anonymous session. The older Render site is retained as a backup.
+
+## Version 2.0.1 interactive analysis troubleshooting
+
+If the change gate returns an exchange-budget, scenario-count, time-budget or response-size error, switch to single failures, reduce the number of requirements/dependencies, or use `python -m routeproof.gate` from a local checkout. The browser intentionally bounds repeated work. The CLI evidence and its exit codes are described in [CHANGE_GATE.md](CHANGE_GATE.md). For a stopped or failed preview, no shared topology history needs repair.

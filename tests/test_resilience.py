@@ -107,6 +107,22 @@ def test_empty_requirements_are_a_block(campus):
     assert any("no declared requirements" in reason for reason in result["reasons"])
 
 
+def test_interactive_budget_rejects_before_evaluation(campus, monkeypatch):
+    def should_not_run(*args, **kwargs):
+        pytest.fail("An over-budget gate must be rejected before evaluation")
+
+    monkeypatch.setattr("routeproof.resilience.evaluate", should_not_run)
+    with pytest.raises(ValueError, match="exchange budget"):
+        resilience_compare(campus, campus, max_exchange_budget=1)
+
+
+def test_interactive_deadline_aborts_without_partial_decision(campus, monkeypatch):
+    ticks = iter([0.0, 21.0])
+    monkeypatch.setattr("routeproof.resilience.monotonic", lambda: next(ticks))
+    with pytest.raises(ValueError, match="time budget"):
+        resilience_compare(campus, campus, max_seconds=20)
+
+
 def test_removing_service_dependency_blocks_and_can_be_corrected():
     before = Topology.model_validate_json(
         Path("examples/service-dependency.json").read_bytes()
@@ -116,6 +132,10 @@ def test_removing_service_dependency_blocks_and_can_be_corrected():
     result = resilience_compare(before, after)
     assert result["decision"] == "BLOCK"
     assert any("Required dependency removed" in reason for reason in result["reasons"])
+    assert len([row for row in result["scenarios"] if row["blocking"]]) == 1
+    assert result["scenarios"][0]["blocking"] == [
+        "dependency: exam/https requires dns/dns"
+    ]
     assert result["corrections"]
     corrected = Topology.model_validate(result["corrections"][0]["topology"])
     assert corrected.dependencies == before.dependencies

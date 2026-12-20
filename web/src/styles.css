@@ -1302,8 +1302,8 @@ nav { gap: clamp(12px, 2vw, 28px); }
 @media (max-width: 480px) {
  .project .picker select { max-width: 124px; }
  .versionTag { font-size: 9px; }
- nav { gap: 10px; }
- nav button { font-size: 10px; gap: 3px; }
+ nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); width: 100%; gap: 0; overflow: visible; }
+ nav button { font-size: 10px; gap: 3px; min-width: 0; flex-direction: column; justify-content: center; padding: 8px 0; white-space: nowrap; }
  nav button svg { width: 13px; height: 13px; }
  .overview { gap: 7px; }
  .overviewMetric { padding: 9px 9px; }
@@ -1330,6 +1330,7 @@ nav { gap: clamp(12px, 2vw, 28px); }
  .examplePicker { width: 100%; flex-wrap: wrap; }
  .examplePicker select { flex: 1; min-width: 0; }
  .diffColumns { grid-template-columns: 1fr; }
+ .routeBar .inline { flex-wrap: wrap; }
  .workRow { flex-wrap: wrap; }
  .workRow > div { min-width: 130px; }
 }

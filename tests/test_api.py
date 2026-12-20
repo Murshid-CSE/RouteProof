@@ -248,11 +248,19 @@ def test_rehearsal_ranks_faults_and_writes_no_history(client, baseline):
     assert saved["report"]["engine_version"] == report["engine_version"]
     with Session(app.state.engine) as db:
         legacy = db.get(Report, saved["id"])
-        legacy.result = {
+        payload = {
             k: v for k, v in legacy.result.items() if k != "engine_version"
         }
+        for side in ("before", "after"):
+            for row in payload[side]["checks"]:
+                for field in ("forward_reason", "reverse_reason", "dependency_paths"):
+                    row.pop(field, None)
+        legacy.result = payload
         db.commit()
-    assert client.get(path).json()["report"]["engine_version"] is None
+    old = client.get(path).json()["report"]
+    assert old["engine_version"] is None
+    assert old["after"]["checks"][0]["forward_reason"] is None
+    assert old["after"]["checks"][0]["dependency_paths"] == []
 
 
 def test_oversized_or_non_json_writes_are_rejected(client, baseline):
@@ -367,6 +375,21 @@ def test_change_gate_and_correction_previews_are_available_publicly(
             },
         )
         assert unknown.status_code == 422
+        interface = next(
+            row["faults"][0]
+            for row in gate["scenarios"]
+            if row["faults"] and row["faults"][0]["kind"] == "interface"
+        )
+        invalid_pair = http.post(
+            "/api/change-gate/scenario",
+            json={
+                "before": base,
+                "after": candidate,
+                "faults": [primary["faults"][0], interface],
+            },
+        )
+        assert invalid_pair.status_code == 422
+        assert "Paired gate scenarios" in invalid_pair.json()["detail"]
         corrected = http.post(
             "/api/change-gate",
             json={"before": base, "after": gate["corrections"][0]["topology"]},

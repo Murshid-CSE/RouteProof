@@ -90,10 +90,19 @@ def attachments(topology: Topology) -> dict:
 
 
 def path_signature(row, cables):
-    return tuple(
-        tuple((link, cables[link]) for link in row[field])
-        for field in ("forward_links", "reverse_links")
+    def pair(trace):
+        return tuple(
+            tuple((link, cables[link]) for link in trace[field])
+            for field in ("forward_links", "reverse_links")
+        )
+
+    prerequisites = tuple(
+        sorted(
+            (trace["destination"], trace["service"], pair(trace))
+            for trace in row.get("dependency_paths", [])
+        )
     )
+    return pair(row), prerequisites
 
 
 def compare(before: Topology, after: Topology) -> dict:
