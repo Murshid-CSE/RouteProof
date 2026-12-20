@@ -114,6 +114,24 @@ The portfolio site is deployed at [routeproof-lake.vercel.app](https://routeproo
 
 The runtime enables public mode automatically when `VERCEL=1`. A fresh process seeds a temporary SQLite database; previews are independent of shared persistent storage. After a deployment, verify the root page, `/api/health`, `/openapi.json`, and the gate with a new anonymous session. The older Render site is retained as a backup.
 
+## Long-term portfolio availability
+
+The intended service lifetime is at least two years on the existing free hosting setup. The GitHub repository is the source of truth. The public deployment and the [daily public demo health workflow](https://github.com/Murshid-CSE/RouteProof/actions/workflows/live-monitor.yml) run in the cloud independently of the laptop. The smoke check retrieves the dashboard and its JavaScript bundle anonymously, checks API health, runs the real 160-scenario change gate and verified correction, and tests the DNS dependency simulation. It fails visibly if the expected response or modeled result differs. The workflow does not require secrets or write shared records.
+
+Run it manually from GitHub Actions when reviewing the service. If a check fails, inspect the failed step, [Vercel dashboard](https://vercel.com), and [Vercel status](https://www.vercel-status.com/). Re-run after transient outages. If a new release has a regression, use the previous known-good Vercel deployment until a tested fix is ready. The older [Render backup](https://routeproof-murshid.onrender.com) is retained separately and may require waking up.
+
+Review workflow status and Vercel usage at least monthly. GitHub can automatically disable scheduled workflows in inactive public repositories after 60 days. Re-enable the health workflow if that happens. Free Vercel service depends on the account, plan limits, platform changes and provider availability, so the availability target is operational rather than a contractual uptime guarantee. See [GitHub scheduled workflow behavior](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows) and [Vercel Hobby limits](https://vercel.com/docs/plans/hobby).
+
+### Recover a local development checkout
+
+```sh
+git clone https://github.com/Murshid-CSE/RouteProof.git
+cd RouteProof
+docker compose up --build -d --wait
+```
+
+The public website works without any local application process, checkout or database. A fresh checkout can recreate the synthetic lab when needed. A separately retained Docker data volume may contain previous local projects; the public GitHub repository contains source, tests, configuration fixtures and documentation rather than local database contents.
+
 ## Version 2.0.1 interactive analysis troubleshooting
 
 If the change gate returns an exchange-budget, scenario-count, time-budget or response-size error, switch to single failures, reduce the number of requirements/dependencies, or use `python -m routeproof.gate` from a local checkout. The browser intentionally bounds repeated work. The CLI evidence and its exit codes are described in [CHANGE_GATE.md](CHANGE_GATE.md). For a stopped or failed preview, no shared topology history needs repair.

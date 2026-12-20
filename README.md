@@ -8,6 +8,7 @@
 
 [![RouteProof CI](https://github.com/Murshid-CSE/RouteProof/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Murshid-CSE/RouteProof/actions/workflows/ci.yml)
 [![Network change validation](https://github.com/Murshid-CSE/RouteProof/actions/workflows/network-validation.yml/badge.svg?branch=main)](https://github.com/Murshid-CSE/RouteProof/actions/workflows/network-validation.yml)
+[![Public demo health](https://github.com/Murshid-CSE/RouteProof/actions/workflows/live-monitor.yml/badge.svg?branch=main)](https://github.com/Murshid-CSE/RouteProof/actions/workflows/live-monitor.yml)
 
 Can both labs reach the exam portal after a network change? Can faculty still access records while student traffic stays blocked? RouteProof evaluates those requirements on a fictional campus, shows where a request or reply stops, and saves the evidence for comparison.
 
