@@ -1,10 +1,10 @@
-"""Trace explicit service intents across an IPv4, access-VLAN network."""
+"""Trace explicit service intents across an IP access-VLAN network."""
 
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
-from ipaddress import IPv4Address
 
 from .models import Check, Topology
+from .ospf import learned_routes
 from .routing import Entry, select
 
 
@@ -40,6 +40,12 @@ class Network:
         for i, rule in enumerate(topology.rules, 1):
             self.rules[rule.at].append((i, rule))
         self.tables = {d.id: self.table(d) for d in topology.devices}
+        if any(d.ospf for d in topology.devices):
+            for node, rows in learned_routes(self).items():
+                self.tables[node].extend(rows)
+        self.dependencies = defaultdict(list)
+        for dependency in topology.dependencies:
+            self.dependencies[dependency.application].append(dependency.prerequisite)
 
     def unavailable(self, key):
         node = key.split(":")[0]
@@ -60,7 +66,11 @@ class Network:
     def table(self, device):
         # A direct carrier loss withdraws a route. A distant fault or
         # unsuccessful ARP does not magically activate a floating static.
-        rows = [Entry(p.ip.network, p.name) for p in device.interfaces if p.ip]
+        rows = [
+            Entry(p.ip.network, p.name, protocol="connected")
+            for p in device.interfaces
+            if p.ip
+        ]
         rows += [Entry(r.prefix, r.port, r.via, r.metric) for r in device.routes]
         return [r for r in rows if not self.carrier(f"{device.id}:{r.port}")]
 
@@ -101,11 +111,40 @@ class Network:
                         queue.append(key)
         return [], f"No switching path on VLAN {vlan} from {start} to {target}"
 
+    def apply_rules(
+        self, result, current, source, destination, service, port=None, direction=None
+    ):
+        """Apply each ordered chain independently at its configured scope."""
+        for index, rule in self.rules[current]:
+            if (rule.port, rule.direction) != (port, direction):
+                continue
+            if (
+                source.version == rule.source.version
+                and destination.version == rule.destination.version
+                and source in rule.source
+                and destination in rule.destination
+                and rule.service in (None, service)
+            ):
+                scope = f" {direction} {port}" if port else ""
+                match = f"{current}{scope} ACL #{index} {rule.action} for {source} → {destination} ({service})"
+                if rule.action == "deny":
+                    result.stop(match, "Review the matching rule and its order.", True)
+                    return False
+                result.steps.append(match)
+                break
+        return True
+
     def trace(self, src: str, dst: str, service: str) -> Trace:
         result = Trace(nodes=[src])
         source = self.devices[src].interfaces[0].ip.ip
         destination = self.devices[dst].interfaces[0].ip.ip
+        if source.version != destination.version:
+            return result.stop(
+                f"IP address family differs between {src} and {dst}",
+                "Use endpoints with the same IP address family.",
+            )
         current = src
+        incoming_port = None
         visited = set()
         while current != dst:
             if current in visited:
@@ -123,23 +162,20 @@ class Network:
                     f"{current} cannot forward transit traffic",
                     "Use a router as gateway.",
                 )
-            for index, rule in self.rules[current]:
-                if (
-                    source in rule.source
-                    and destination in rule.destination
-                    and rule.service in (None, service)
-                ):
-                    match = f"{current} ACL #{index} {rule.action} for {source} → {destination} ({service})"
-                    if rule.action == "deny":
-                        return result.stop(
-                            match, "Review the matching rule and its order.", True
-                        )
-                    result.steps.append(match)
-                    break
+            if not self.apply_rules(result, current, source, destination, service):
+                return result
+            if incoming_port and not self.apply_rules(
+                result, current, source, destination, service, incoming_port, "in"
+            ):
+                return result
             row = select(self.tables[current], destination)
             if row is None:
                 # Explain a withdrawn best route separately from a missing route.
-                configured = [Entry(p.ip.network, p.name) for p in node.interfaces]
+                configured = [
+                    Entry(p.ip.network, p.name, protocol="connected")
+                    for p in node.interfaces
+                    if p.ip
+                ]
                 configured += [
                     Entry(r.prefix, r.port, r.via, r.metric) for r in node.routes
                 ]
@@ -150,15 +186,25 @@ class Network:
                         f"{current} lost {withdrawn.prefix}. {error}",
                         "Restore the port, cable or peer, or add an alternate route.",
                     )
+                if node.ospf:
+                    return result.stop(
+                        f"No route at {current} after OSPF recomputation for {destination}",
+                        "Verify enabled neighbors, active matching transit links and the advertised destination prefix.",
+                    )
                 return result.stop(
                     f"No route at {current} for {destination}",
                     "Check the mask and add a matching route with an on-link next hop.",
                 )
-            hop: IPv4Address = row.via or destination
+            hop = row.via or destination
             key = f"{current}:{row.port}"
             port = self.ports[key]
+            if not self.apply_rules(
+                result, current, source, destination, service, row.port, "out"
+            ):
+                return result
+            protocol = "OSPF " if row.protocol == "ospf" else ""
             result.steps.append(
-                f"{current} matched {row.prefix} (metric {row.metric}) via {hop} on {row.port}, VLAN {port.vlan}"
+                f"{current} matched {protocol}{row.prefix} (metric {row.metric}) via {hop} on {row.port}, VLAN {port.vlan}"
             )
             if hop not in port.ip.network or hop == port.ip.ip:
                 return result.stop(
@@ -179,8 +225,52 @@ class Network:
             for current, link in path:
                 result.nodes.append(current)
                 result.links.append(link)
+            incoming_port = target.split(":")[1]
+        if incoming_port and not self.apply_rules(
+            result, current, source, destination, service, incoming_port, "in"
+        ):
+            return result
         result.steps.append(f"Delivered to {dst} ({destination})")
         return result
+
+    def delivery(self, src, dst, service, forward):
+        """Validate the service itself and its independent reply path."""
+        reverse = Trace()
+        reason, fix = forward.reason, forward.fix
+        steps = []
+        if not reason:
+            if service not in self.devices[dst].services:
+                host = self.devices[dst].label
+                reason = f"{host} is reachable but {service.upper()} is unavailable"
+                fix = f"Add {service} to the services on {host} and repeat the check."
+                steps.append(reason)
+            else:
+                reverse = self.trace(dst, src, service)
+                steps.extend(["Reply", *reverse.steps])
+                if reverse.reason:
+                    reason, fix = "Return path failed. " + reverse.reason, reverse.fix
+        return reverse, steps, reason, fix
+
+    def prerequisites(self, src, dst, service):
+        """Visit each transitive dependency once from the original client."""
+        queue = deque(self.dependencies[dst, service])
+        visited = set()
+        steps = []
+        while queue:
+            prerequisite = queue.popleft()
+            if prerequisite in visited:
+                continue
+            visited.add(prerequisite)
+            destination, name = prerequisite
+            forward = self.trace(src, destination, name)
+            _, detail, reason, fix = self.delivery(src, destination, name, forward)
+            label = f"Dependency {destination} ({name})"
+            steps.extend([f"{label}: request", *forward.steps, *detail])
+            if reason:
+                return steps, f"{label} failed. {reason}", fix
+            steps.append(f"{label}: request and reply delivered")
+            queue.extend(self.dependencies[prerequisite])
+        return steps, "", ""
 
     def check(self, c: Check):
         forward = self.trace(c.source, c.destination, c.service)
@@ -197,18 +287,17 @@ class Network:
             elif not passed:
                 reason = f"Isolation unverified. {reason}"
         elif not reason:
-            if c.service not in self.devices[c.destination].services:
-                host = self.devices[c.destination].label
-                reason = f"{host} is reachable but {c.service.upper()} is unavailable"
-                fix = f"Add {c.service} to the services on {host} and repeat the check."
-                steps.append(reason)
-            else:
-                reverse = self.trace(c.destination, c.source, c.service)
-                steps.extend(["Reply", *reverse.steps])
-                if reverse.reason:
-                    reason, fix = "Return path failed. " + reverse.reason, reverse.fix
-                else:
-                    passed, reason = True, "Request and reply delivered"
+            reverse, detail, reason, fix = self.delivery(
+                c.source, c.destination, c.service, forward
+            )
+            steps.extend(detail)
+            if not reason:
+                detail, reason, fix = self.prerequisites(
+                    c.source, c.destination, c.service
+                )
+                steps.extend(detail)
+            if not reason:
+                passed, reason = True, "Request and reply delivered"
         return dict(
             **c.model_dump(),
             passed=passed,

@@ -1,5 +1,7 @@
 # Independent checks in Cisco Packet Tracer
 
+The installed Packet Tracer 7.3 process exited on launch during version 2.0 verification. The independent [Linux ICMP lab results](V2_RELEASE.md#independent-linux-network-lab) cover selected static-routing outcomes. The Packet Tracer observation fields below remain unfilled until that simulator can run.
+
 Use two blank, isolated Packet Tracer workspaces. Every address and service here belongs to a fictional lab. Enter the network commands inside Packet Tracer. RouteProof reads the JSON model locally and never connects to Packet Tracer or a campus network.
 
 The tables below contain predictions. The RouteProof cases have been exercised in Python. The Packet Tracer observations are left for a separate lab run. Save a copy of each working baseline before changing it. Record the Packet Tracer version, device models, screenshots and any discrepancies in the worksheet at the end.

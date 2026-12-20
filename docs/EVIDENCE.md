@@ -1,6 +1,6 @@
 # Verification record and résumé evidence
 
-This table records the initial release. See the [1.1 release audit](RELEASE_AUDIT.md) for the latest suite and fixes. Pytest used Python 3.11.9 on Windows. Browser tests used Chromium through Playwright and the production web bundle. Docker Desktop ran the Linux application and PostgreSQL 17 containers on the same computer.
+This table records the initial release. See the [1.1 release audit](RELEASE_AUDIT.md) for subsequent fixes and [version 2.0 verification](V2_RELEASE.md) for the differential validator and new networking models. Pytest used Python 3.11.9 on Windows. Browser tests used Chromium through Playwright and the production web bundle. Docker Desktop ran the Linux application and PostgreSQL 17 containers on the same computer.
 
 | Check | Observed result | What it covers |
 |---|---|---|
@@ -51,13 +51,16 @@ Clear the test variable after the rerun or open a new shell. Use a test role wit
 ```text
 python -m benchmarks.measure
 python -m benchmarks.validation
+python -m benchmarks.gate
+python -m labs.kernel_validation
 python -m routeproof.audit examples/campus.json rehearsal-local.md
 ```
 
 Benchmark scripts replace their respective Markdown reports. The audit takes a new output filename. Keep the original evidence for comparison.
 
 - [Physical graph measurements](../benchmarks/results.md) cover 20 paired operations and sizes up to 5,000 vertices. NetworkX is a reference for structural results. The largest case uses adjacency lists directly and exceeds the API input limit. At that size the hand-written DFS was slower than NetworkX. Separate [graph tests](../tests/test_graph.py) cover NetworkX's graph atlas and parallel links.
-- [Validation measurements](../benchmarks/validation.md) cover six constructed networks. A 1,002-device case with 1,000 policy checks took 733.75 ms median including parsing and model evaluation, with 5,822.7 KiB peak traced allocations on a separate pass. The engine matched all 1,000 labels. Component membership alone matched 400. This five-group mix was deliberately chosen to show the effect of VLAN, link, ACL and mask faults.
+- [Validation measurements](../benchmarks/validation.md) cover six constructed networks. The engine matched all 1,000 labels in the 1,002-device case. Component membership alone matched 400. This five-group mix was deliberately chosen to show the effect of VLAN, link, ACL and mask faults. The report includes measured time and peak allocations.
+- [Change gate measurements](../benchmarks/gate-results.md) compare both configurations across increasingly large single-fault suites and a 160-case campus paired-fault suite.
 - [Single-fault rehearsal](REHEARSAL.md) applies 64 mutations to the campus baseline independently. Counts measure modeled checks, never the number of people affected.
 
 ## Résumé drafts
@@ -67,6 +70,8 @@ Use only claims you can explain, reproduce and adapt yourself. Include tools or 
 - Built a local network change validator using Python, FastAPI, PostgreSQL and React, with bidirectional IPv4 traces, VLAN checks and seven failure types.
 - Implemented physical graph analysis and checked it against NetworkX across 1,253 atlas graphs, including separate regressions for parallel links and long paths.
 - Modeled an exam network with seven service and isolation requirements, then generated a ranked report for 64 independent faults.
-- Benchmarked validation on 1,002 synthetic devices and 1,000 labeled checks, recording 734 ms median evaluation time on the test machine.
+- Benchmarked validation on 1,002 synthetic devices and 1,000 labeled checks with complete agreement on the constructed expectations.
+- Developed a differential change gate that evaluated 160 matched fault scenarios and identified hidden loss of return-path redundancy, with verified correction previews and GitHub Actions integration.
+- Cross-checked five synthetic static-routing scenarios with independently observed Linux ICMP delivery and modeled IPv6 and single-area OSPF failover in a lab environment.
 
 Pick two bullets for a one-page résumé. Be prepared to explain that the benchmark excludes database and browser latency and that the fixture cannot establish real-world accuracy.

@@ -6,6 +6,7 @@ import {
   CircleX,
   Download,
   FileCode2,
+  Printer,
   ShieldCheck,
   X,
 } from 'lucide-react'
@@ -63,9 +64,11 @@ export function Modal({
 export function DeviceDetails({
   device,
   topology,
+  activeRoutes,
 }: {
   device: Device
   topology: Topology
+  activeRoutes?: NonNullable<Analysis['routing_tables']>[string]
 }) {
   const links = topology.links.filter((l) =>
     [l.a, l.b].some((p) => p.startsWith(device.id + ':')),
@@ -83,6 +86,8 @@ export function DeviceDetails({
       {device.kind === 'endpoint' && (
         <p>Hosted services · {device.services.join(', ') || 'None'}</p>
       )}
+      {device.kind === 'router' && <p>Routing · Static IPv4/IPv6{device.ospf ? ' + modeled OSPF enabled' : ''}</p>}
+      {(topology.dependencies ?? []).filter((d) => d.destination === device.id).map((d, i) => <p key={i}><strong>{d.service}</strong> requires {d.requires_service} on {d.requires_destination}</p>)}
       <h3>Interfaces</h3>
       {device.interfaces.map((p) => (
         <div key={p.name}>
@@ -105,6 +110,7 @@ export function DeviceDetails({
           )}
         </>
       )}
+      {!!activeRoutes?.length && <><h3>Active forwarding entries</h3>{activeRoutes.map((route, i) => <div key={i}><code>{route.prefix}</code> · {route.protocol.toUpperCase()} · {route.via ? 'via ' + route.via : 'direct'} · {route.port} · metric {route.metric}</div>)}</>}
       <h3>Attached links</h3>
       {links.length ? (
         links.map((l) => (
@@ -130,6 +136,7 @@ export function DeviceDetails({
               <code>
                 {r.source} → {r.destination}
               </code>
+              {r.port && ' · ' + r.port + ' ' + (r.direction ?? '')}
             </div>
           ))}
         </>
@@ -400,13 +407,7 @@ export function Changes({ scenario }: { scenario: Scenario }) {
     <section className="card changes">
       <div className="panelHead">
         <h2>Impact report</h2>
-        <button
-          className="secondary"
-          onClick={() => download('impact-report', scenario)}
-        >
-          <Download size={16} />
-          JSON report
-        </button>
+        <div className="actions noPrint"><button className="secondary" onClick={() => window.print()}><Printer size={16}/> Print / PDF</button><button className="secondary" onClick={() => download('impact-report', scenario)}><Download size={16}/> JSON report</button></div>
       </div>
       <div className="details">
         <p>
@@ -448,23 +449,10 @@ export function Changes({ scenario }: { scenario: Scenario }) {
             <FileCode2 size={16} /> Configuration diff
           </summary>
           {diff.length ? (
-            <pre>
-              {diff.map((line, i) => (
-                <span
-                  key={i}
-                  className={
-                    line.startsWith('+')
-                      ? 'ok'
-                      : line.startsWith('-')
-                        ? 'fail'
-                        : ''
-                  }
-                >
-                  {line.trimEnd()}
-                  {'\n'}
-                </span>
-              ))}
-            </pre>
+            <div className="diffColumns">
+              <div><h3>Before</h3><pre>{diff.filter((line) => !line.startsWith('+')).map((line, i) => <span key={i} className={line.startsWith('-') ? 'diffRemoved' : ''}>{line.trimEnd()}{'\n'}</span>)}</pre></div>
+              <div><h3>After</h3><pre>{diff.filter((line) => !line.startsWith('-')).map((line, i) => <span key={i} className={line.startsWith('+') ? 'diffAdded' : ''}>{line.trimEnd()}{'\n'}</span>)}</pre></div>
+            </div>
           ) : (
             <p>Both configurations are identical.</p>
           )}

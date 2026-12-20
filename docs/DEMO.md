@@ -1,5 +1,19 @@
 # Five-minute placement demonstration
 
+## Version 2.0 recruiter walkthrough
+
+| Time | Action | Explanation |
+|---|---|---|
+| 0:00–0:40 | Open the live site and point out the campus topology and seven baseline requirements. | Define the expected services and the explicit deny policies before discussing routes. |
+| 0:40–1:40 | Open Change gate, load the backup-route-removed proposal, run the comparison and inspect Primary. | Normal operation passes 7/7. With primary loss the accepted model still passes 7/7 and the proposal passes 3/7. |
+| 1:40–2:20 | Inspect a lab-to-portal failure and animate the request and reply. | The request takes Backup. Core R2 cannot return traffic to the labs. The physical topology stays connected. |
+| 2:20–3:00 | Preview the verified correction and retest. | Reinstalling the backup return route clears all newly introduced failures. Existing single points of failure produce an honest warning. |
+| 3:00–3:50 | Open the lab editor and try an IPv6, OSPF, or dependency example. | Explain the selected model, its controls and its limits. A DNS prerequisite can propagate a service failure to the exam portal. |
+| 3:50–4:30 | Show the network-validation workflow and its JSON evidence. | The same engine provides the CLI exit code and the API result. |
+| 4:30–5:00 | Show the benchmark and independent Linux ICMP lab results. | Compare the actual delivered or dropped packets with the RouteProof predictions, and describe the tested scope. |
+
+## Original topology walkthrough
+
 Start the local app before presenting. Open Meridian Campus, select Baseline and keep [the matrix](REHEARSAL.md) and [benchmarks](../benchmarks/validation.md) in nearby tabs. If the demo database has unrelated changes, create a fresh project using examples/campus.json and use its baseline.
 
 | Time | Action | Explanation |

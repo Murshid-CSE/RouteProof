@@ -28,7 +28,7 @@ jobs:
         with:
           node-version: 24
       - run: python -m pip install -r requirements-dev.txt -c requirements.lock
-      - run: ruff check demo.py routeproof tests e2e benchmarks alembic
+      - run: ruff check demo.py routeproof tests e2e benchmarks alembic labs
       - run: python -m pytest -q
       - name: Repeat integration tests on PostgreSQL
         run: python -m pytest -q tests/test_api.py
@@ -40,7 +40,7 @@ jobs:
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm test
       - name: Verify the public demo
-        run: npm test -- e2e/public.spec.ts
+        run: npm test -- e2e/public.spec.ts e2e/v2.spec.ts
         env:
           ROUTEPROOF_PUBLIC_DEMO: "1"
       - run: docker compose config --quiet

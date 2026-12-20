@@ -1,5 +1,7 @@
 # Project scope and precedents
 
+Version 2.0 extends the original student implementation with paired configuration and failure analysis, a policy-driven decision gate, verified independent reversion previews, a scoped Cisco configuration importer, IPv6 and a simplified link-state model. These are engineering contributions within this codebase. Established tools such as Batfish already provide richer network configuration and resilience verification. See [change validation](CHANGE_GATE.md) and [network extensions](NETWORK_EXTENSIONS.md) for current behavior.
+
 The practical question is whether two lab groups can use an exam portal, find the resolver and remain isolated from faculty records during a proposed change. All names and addresses are synthetic. The operator can investigate a failure on a laptop without router images, credentials or network access to the campus.
 
 ## Established approaches
@@ -22,4 +24,4 @@ These are implementation and teaching contributions. Prior work already establis
 
 ## Scope decisions
 
-Only static IPv4 routes, access VLANs and logical service rules are included. There is no polling, configuration deployment or collected device state. Scope deliberately excludes protocol convergence, NAT, live data collection and policy synthesis. See [semantics and limits](SPEC.md) for the exact contract. The Packet Tracer worksheets give a way to investigate disagreements using an independent simulator.
+The original static IPv4, access VLAN and logical service model now also handles IPv6, simplified single-area SPF and explicit service prerequisites. The project excludes protocol convergence, NAT, live data collection and unconstrained policy synthesis. See [the specifications](SPEC.md) and [network extensions](NETWORK_EXTENSIONS.md) for exact contracts. The Packet Tracer worksheets and independent Linux ICMP lab provide ways to investigate disagreements.

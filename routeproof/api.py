@@ -1,5 +1,6 @@
 """Local HTTP API and built React dashboard."""
 
+import json
 import logging
 import os
 import re
@@ -9,7 +10,7 @@ from datetime import UTC, datetime
 from itertools import islice
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Annotated, Generic, TypeVar
+from typing import Annotated, Generic, Literal, TypeVar
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
@@ -153,6 +154,121 @@ class Capabilities(BaseModel):
     public_demo: bool
 
 
+class GateInput(Model):
+    before: Topology
+    after: Topology
+    max_faults: Literal[1, 2] = 1
+
+
+class GateFault(BaseModel):
+    kind: Literal["router", "switch", "link", "interface", "dns"]
+    target: str
+    attachments: list[str] | None = None
+
+
+class GateScenarioInput(Model):
+    before: Topology
+    after: Topology
+    faults: list[GateFault] = Field(max_length=2)
+
+
+class GateSummary(BaseModel):
+    passed: int
+    total: int
+    components: int
+
+
+class GateScenario(BaseModel):
+    faults: list[GateFault]
+    before: GateSummary
+    after: GateSummary
+    regressions: list[str]
+    recoveries: list[str]
+    rerouted: list[str]
+    added: list[str]
+    removed: list[str]
+    issues: list[Result]
+
+
+class RestoredChecks(BaseModel):
+    faults: list[GateFault]
+    checks: list[str]
+
+
+class Correction(BaseModel):
+    label: str
+    path: str
+    restored: list[RestoredChecks]
+    remaining_regressions: int
+    topology: Topology
+
+
+class CheckCounts(BaseModel):
+    before: int
+    after: int
+
+
+class GateReport(BaseModel):
+    engine_version: str
+    decision: Literal["PASS", "WARNING", "BLOCK"]
+    reasons: list[str]
+    max_faults: Literal[1, 2]
+    checks: CheckCounts
+    scenarios: list[GateScenario]
+    corrections: list[Correction]
+    correction_trials: int
+    correction_limit: int
+
+
+class MultiFaultInput(Model):
+    topology: Topology
+    failures: list[Failure] = Field(max_length=8)
+
+
+class CiscoInput(Model):
+    topology: Topology
+    device: str = Field(min_length=1, max_length=48)
+    config: str = Field(min_length=1, max_length=64000)
+    port_map: dict[str, str] | None = Field(None, max_length=64)
+
+
+class Example(BaseModel):
+    id: str
+    label: str
+
+
+EXAMPLES = {
+    "campus": "Meridian Campus · Baseline",
+    "backup-route-removed": "Meridian Campus · Backup route removed",
+    "ipv6": "IPv6 forwarding lab",
+    "ospf": "Single-area OSPF lab",
+    "service-dependency": "Service dependencies lab",
+}
+
+
+def example_topology(key: str) -> Topology:
+    if key not in EXAMPLES:
+        raise HTTPException(404, "Unknown example topology.")
+    return Topology.model_validate_json(
+        (ROOT / "examples" / f"{key}.json").read_bytes()
+    )
+
+
+def interactive_limit(topology: Topology) -> None:
+    """Keep public CPU and memory consumption bounded for arbitrary lab input."""
+    rows = sum(len(d.interfaces) + len(d.routes) for d in topology.devices)
+    if (
+        len(topology.devices) > 64
+        or rows > 256
+        or len(topology.rules) > 128
+        or len(topology.checks) > 64
+        or len(getattr(topology, "dependencies", ())) > 64
+    ):
+        raise HTTPException(
+            422, "This topology exceeds interactive analysis limits. Use the CLI."
+        )
+
+
 def add_project(db: Session, name: str, topology: Topology) -> ProjectView:
     project = Project(name=name)
     db.add(project)
@@ -215,6 +331,16 @@ async def lifespan(app: FastAPI):
                                     ),
                                 )
                             )
+                        db.add(
+                            Snapshot(
+                                project_id=project.id,
+                                parent_id=project.latest_id,
+                                name="Backup route removed",
+                                topology=example_topology(
+                                    "backup-route-removed"
+                                ).model_dump(mode="json"),
+                            )
+                        )
                     db.commit()
                     log.info("Created Meridian Campus baseline")
                 except IntegrityError:
@@ -234,7 +360,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="RouteProof",
     version=__version__,
-    description="Analyze synthetic IPv4 topologies and compare immutable lab snapshots.",
+    description="Validate synthetic network changes, forwarding, intent and resilience.",
     lifespan=lifespan,
 )
 app.add_middleware(JSONWrites)
@@ -353,6 +479,106 @@ def health(db: Database) -> dict[str, str]:
 def capabilities(request: Request) -> Capabilities:
     """Tell the dashboard whether reports can be saved on the server."""
     return Capabilities(public_demo=request.app.state.public_demo)
+
+
+@api.get("/examples", tags=["Examples"])
+def examples() -> list[Example]:
+    """List bundled synthetic labs suitable for browser previews."""
+    return [Example(id=key, label=label) for key, label in EXAMPLES.items()]
+
+
+@api.get("/examples/{key}", tags=["Examples"])
+def load_example(key: str) -> Topology:
+    """Read a known bundled fixture. Arbitrary paths are never accepted."""
+    return example_topology(key)
+
+
+@api.post("/topology/evaluate", tags=["Change validation"], responses=WRITE_ERRORS)
+def evaluate_topology(body: Topology) -> Analysis:
+    """Evaluate an unsaved topology without modifying shared data."""
+    interactive_limit(body)
+    return Analysis.model_validate(evaluate(body))
+
+
+@api.post("/topology/simulate", tags=["Change validation"], responses=WRITE_ERRORS)
+def simulate_topology(body: MultiFaultInput) -> Preview:
+    """Apply multiple explicit faults to a single validated topology."""
+    from .resilience import apply_failures
+
+    interactive_limit(body.topology)
+    try:
+        topology = (
+            apply_failures(body.topology, body.failures)
+            if body.failures
+            else body.topology
+        )
+        return Preview(topology=topology, report=compare(body.topology, topology))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@api.post("/topology/import-cisco", tags=["Change validation"], responses=WRITE_ERRORS)
+def import_cisco(body: CiscoInput) -> Preview:
+    """Parse a supported Cisco IOS subset into an existing synthetic topology."""
+    from .importer import import_configuration
+
+    interactive_limit(body.topology)
+    try:
+        topology = import_configuration(
+            body.topology, body.device, body.config, body.port_map
+        )
+        interactive_limit(topology)
+        return Preview(topology=topology, report=compare(body.topology, topology))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@api.post(
+    "/change-gate",
+    tags=["Change validation"],
+    responses=WRITE_ERRORS,
+    response_model_exclude_none=True,
+)
+def change_gate(body: GateInput) -> GateReport:
+    """Compare identical failures and test correction candidates without writes."""
+    from .resilience import resilience_compare
+
+    interactive_limit(body.before)
+    interactive_limit(body.after)
+    if any(
+        len(t.devices) > 32 or len(t.checks) > 24 for t in (body.before, body.after)
+    ):
+        raise HTTPException(
+            422,
+            "The change gate supports up to 32 devices and 24 checks per topology in the browser. Use the CLI for larger comparisons.",
+        )
+    try:
+        report = resilience_compare(body.before, body.after, max_faults=body.max_faults)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if len(json.dumps(report, ensure_ascii=False).encode("utf-8")) > 3_500_000:
+        raise HTTPException(
+            422,
+            "The gate report exceeds the browser response limit. Use the CLI for the full evidence.",
+        )
+    return GateReport.model_validate(report)
+
+
+@api.post("/change-gate/scenario", tags=["Change validation"], responses=WRITE_ERRORS)
+def replay_gate_scenario(body: GateScenarioInput) -> Preview:
+    """Inspect a differential fault scenario by exact component identity."""
+    from .resilience import Fault, impaired, inventory
+
+    interactive_limit(body.before)
+    interactive_limit(body.after)
+    faults = tuple(
+        Fault(f.kind, f.target, tuple(sorted(f.attachments or []))) for f in body.faults
+    )
+    known = inventory(body.before) | inventory(body.after)
+    if len(set(faults)) != len(faults) or any(fault not in known for fault in faults):
+        raise HTTPException(422, "Unknown or duplicate differential fault identity.")
+    before, after = impaired(body.before, faults), impaired(body.after, faults)
+    return Preview(topology=after, report=compare(before, after))
 
 
 def require_writable_lab(request: Request) -> None:

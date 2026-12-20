@@ -6,8 +6,25 @@ export type Device = {
   interfaces: { name: string; ip: string | null; vlan: number; up: boolean }[]
   routes: { prefix: string; via: string; metric: number; port: string }[]
   services: string[]
+  ospf?: boolean
   x: number | null
   y: number | null
+}
+
+export type PolicyCheck = {
+  id: string
+  label: string
+  source: string
+  destination: string
+  service: string
+  expect: 'permit' | 'deny'
+}
+
+export type Dependency = {
+  destination: string
+  service: string
+  requires_destination: string
+  requires_service: string
 }
 
 export type Link = {
@@ -26,8 +43,11 @@ export type Topology = {
     destination: string
     service: string | null
     action: string
+    port?: string | null
+    direction?: 'in' | 'out' | null
   }[]
-  checks: unknown[]
+  checks: PolicyCheck[]
+  dependencies?: Dependency[]
 }
 
 export type Result = {
@@ -48,6 +68,7 @@ export type Result = {
 }
 
 export type Analysis = {
+  routing_tables?: Record<string, { prefix: string; port: string; via: string | null; metric: number; protocol: 'connected' | 'static' | 'ospf' }[]> | null
   graph: {
     components: string[][]
     bridges: string[][]
@@ -92,6 +113,41 @@ export const failures = {
 }
 export type Kind = keyof typeof failures
 export type Failure = { kind: Kind; target: string }
+export type GateFault = { kind: Kind | 'interface'; target: string; attachments?: string[] }
+export type GateScenario = {
+  faults: GateFault[]
+  before: { passed: number; total: number; components: number }
+  after: { passed: number; total: number; components: number }
+  regressions: string[]
+  recoveries: string[]
+  rerouted: string[]
+  added: string[]
+  removed: string[]
+  issues: Result[]
+}
+export type Correction = {
+  label: string
+  path: string
+  restored: { faults: GateFault[]; checks: string[] }[]
+  remaining_regressions: number
+  topology: Topology
+}
+export type GateReport = {
+  engine_version: string
+  decision: 'PASS' | 'WARNING' | 'BLOCK'
+  reasons: string[]
+  max_faults: number
+  checks: { before: number; after: number }
+  scenarios: GateScenario[]
+  corrections: Correction[]
+  correction_trials: number
+  correction_limit: number
+}
+
+export const faultName = (fault: GateFault) =>
+  (fault.kind === 'interface' ? 'Interface failure' : failures[fault.kind]) + ' · ' + fault.target + (fault.attachments?.length ? ' (' + fault.attachments.join(' ↔ ') + ')' : '')
+
+export const scenarioName = (faults: GateFault[]) => faults.length ? faults.map(faultName).join(' + ') : 'Normal operation'
 export type HistoryItem = {
   id: number
   snapshot_id: number

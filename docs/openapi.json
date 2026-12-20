@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "RouteProof",
-    "description": "Analyze synthetic IPv4 topologies and compare immutable lab snapshots.",
-    "version": "1.1.0"
+    "description": "Validate synthetic network changes, forwarding, intent and resilience.",
+    "version": "2.0.0"
   },
   "paths": {
     "/api/health": {
@@ -123,6 +123,605 @@
           },
           "503": {
             "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/examples": {
+      "get": {
+        "tags": [
+          "Examples"
+        ],
+        "summary": "Examples",
+        "description": "List bundled synthetic labs suitable for browser previews.",
+        "operationId": "examples_api_examples_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Example"
+                  },
+                  "type": "array",
+                  "title": "Response Examples Api Examples Get"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Project name or ownership conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input or failure target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/examples/{key}": {
+      "get": {
+        "tags": [
+          "Examples"
+        ],
+        "summary": "Load Example",
+        "description": "Read a known bundled fixture. Arbitrary paths are never accepted.",
+        "operationId": "load_example_api_examples__key__get",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Topology"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Project name or ownership conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input or failure target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/topology/evaluate": {
+      "post": {
+        "tags": [
+          "Change validation"
+        ],
+        "summary": "Evaluate Topology",
+        "description": "Evaluate an unsaved topology without modifying shared data.",
+        "operationId": "evaluate_topology_api_topology_evaluate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Topology"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Analysis"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Project name or ownership conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input or failure target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds 2 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Only application/json writes are accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/topology/simulate": {
+      "post": {
+        "tags": [
+          "Change validation"
+        ],
+        "summary": "Simulate Topology",
+        "description": "Apply multiple explicit faults to a single validated topology.",
+        "operationId": "simulate_topology_api_topology_simulate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MultiFaultInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Project name or ownership conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input or failure target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds 2 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Only application/json writes are accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/topology/import-cisco": {
+      "post": {
+        "tags": [
+          "Change validation"
+        ],
+        "summary": "Import Cisco",
+        "description": "Parse a supported Cisco IOS subset into an existing synthetic topology.",
+        "operationId": "import_cisco_api_topology_import_cisco_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CiscoInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Project name or ownership conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input or failure target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds 2 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Only application/json writes are accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/change-gate": {
+      "post": {
+        "tags": [
+          "Change validation"
+        ],
+        "summary": "Change Gate",
+        "description": "Compare identical failures and test correction candidates without writes.",
+        "operationId": "change_gate_api_change_gate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GateReport"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Project name or ownership conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input or failure target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds 2 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Only application/json writes are accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/change-gate/scenario": {
+      "post": {
+        "tags": [
+          "Change validation"
+        ],
+        "summary": "Replay Gate Scenario",
+        "description": "Inspect a differential fault scenario by exact component identity.",
+        "operationId": "replay_gate_scenario_api_change_gate_scenario_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GateScenarioInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Project name or ownership conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input or failure target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds 2 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Only application/json writes are accepted",
             "content": {
               "application/json": {
                 "schema": {
@@ -1337,6 +1936,66 @@
         ],
         "title": "Check"
       },
+      "CheckCounts": {
+        "properties": {
+          "before": {
+            "type": "integer",
+            "title": "Before"
+          },
+          "after": {
+            "type": "integer",
+            "title": "After"
+          }
+        },
+        "type": "object",
+        "required": [
+          "before",
+          "after"
+        ],
+        "title": "CheckCounts"
+      },
+      "CiscoInput": {
+        "properties": {
+          "topology": {
+            "$ref": "#/components/schemas/Topology"
+          },
+          "device": {
+            "type": "string",
+            "maxLength": 48,
+            "minLength": 1,
+            "title": "Device"
+          },
+          "config": {
+            "type": "string",
+            "maxLength": 64000,
+            "minLength": 1,
+            "title": "Config"
+          },
+          "port_map": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object",
+                "maxProperties": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Port Map"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "topology",
+          "device",
+          "config"
+        ],
+        "title": "CiscoInput"
+      },
       "Comparison": {
         "properties": {
           "engine_version": {
@@ -1413,6 +2072,75 @@
         ],
         "title": "Comparison"
       },
+      "Correction": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "restored": {
+            "items": {
+              "$ref": "#/components/schemas/RestoredChecks"
+            },
+            "type": "array",
+            "title": "Restored"
+          },
+          "remaining_regressions": {
+            "type": "integer",
+            "title": "Remaining Regressions"
+          },
+          "topology": {
+            "$ref": "#/components/schemas/Topology"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "path",
+          "restored",
+          "remaining_regressions",
+          "topology"
+        ],
+        "title": "Correction"
+      },
+      "Dependency": {
+        "properties": {
+          "destination": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,47}$",
+            "title": "Destination"
+          },
+          "service": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,47}$",
+            "title": "Service"
+          },
+          "requires_destination": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,47}$",
+            "title": "Requires Destination"
+          },
+          "requires_service": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,47}$",
+            "title": "Requires Service"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "destination",
+          "service",
+          "requires_destination",
+          "requires_service"
+        ],
+        "title": "Dependency",
+        "description": "A service prerequisite reached from the original client."
+      },
       "Device": {
         "properties": {
           "id": {
@@ -1466,6 +2194,11 @@
             "type": "array",
             "title": "Services"
           },
+          "ospf": {
+            "type": "boolean",
+            "title": "Ospf",
+            "default": false
+          },
           "x": {
             "anyOf": [
               {
@@ -1516,6 +2249,24 @@
         ],
         "title": "Error"
       },
+      "Example": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "Example"
+      },
       "Failure": {
         "properties": {
           "kind": {
@@ -1524,6 +2275,7 @@
               "router",
               "switch",
               "link",
+              "interface",
               "route",
               "vlan",
               "subnet",
@@ -1578,6 +2330,262 @@
           "rerouted"
         ],
         "title": "FaultSummary"
+      },
+      "GateFault": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "router",
+              "switch",
+              "link",
+              "interface",
+              "dns"
+            ],
+            "title": "Kind"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          },
+          "attachments": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attachments"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "target"
+        ],
+        "title": "GateFault"
+      },
+      "GateInput": {
+        "properties": {
+          "before": {
+            "$ref": "#/components/schemas/Topology"
+          },
+          "after": {
+            "$ref": "#/components/schemas/Topology"
+          },
+          "max_faults": {
+            "type": "integer",
+            "enum": [
+              1,
+              2
+            ],
+            "title": "Max Faults",
+            "default": 1
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "before",
+          "after"
+        ],
+        "title": "GateInput"
+      },
+      "GateReport": {
+        "properties": {
+          "engine_version": {
+            "type": "string",
+            "title": "Engine Version"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "PASS",
+              "WARNING",
+              "BLOCK"
+            ],
+            "title": "Decision"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "max_faults": {
+            "type": "integer",
+            "enum": [
+              1,
+              2
+            ],
+            "title": "Max Faults"
+          },
+          "checks": {
+            "$ref": "#/components/schemas/CheckCounts"
+          },
+          "scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/GateScenario"
+            },
+            "type": "array",
+            "title": "Scenarios"
+          },
+          "corrections": {
+            "items": {
+              "$ref": "#/components/schemas/Correction"
+            },
+            "type": "array",
+            "title": "Corrections"
+          },
+          "correction_trials": {
+            "type": "integer",
+            "title": "Correction Trials"
+          },
+          "correction_limit": {
+            "type": "integer",
+            "title": "Correction Limit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "engine_version",
+          "decision",
+          "reasons",
+          "max_faults",
+          "checks",
+          "scenarios",
+          "corrections",
+          "correction_trials",
+          "correction_limit"
+        ],
+        "title": "GateReport"
+      },
+      "GateScenario": {
+        "properties": {
+          "faults": {
+            "items": {
+              "$ref": "#/components/schemas/GateFault"
+            },
+            "type": "array",
+            "title": "Faults"
+          },
+          "before": {
+            "$ref": "#/components/schemas/GateSummary"
+          },
+          "after": {
+            "$ref": "#/components/schemas/GateSummary"
+          },
+          "regressions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Regressions"
+          },
+          "recoveries": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Recoveries"
+          },
+          "rerouted": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Rerouted"
+          },
+          "added": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Added"
+          },
+          "removed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Removed"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/Result"
+            },
+            "type": "array",
+            "title": "Issues"
+          }
+        },
+        "type": "object",
+        "required": [
+          "faults",
+          "before",
+          "after",
+          "regressions",
+          "recoveries",
+          "rerouted",
+          "added",
+          "removed",
+          "issues"
+        ],
+        "title": "GateScenario"
+      },
+      "GateScenarioInput": {
+        "properties": {
+          "before": {
+            "$ref": "#/components/schemas/Topology"
+          },
+          "after": {
+            "$ref": "#/components/schemas/Topology"
+          },
+          "faults": {
+            "items": {
+              "$ref": "#/components/schemas/GateFault"
+            },
+            "type": "array",
+            "maxItems": 2,
+            "title": "Faults"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "before",
+          "after",
+          "faults"
+        ],
+        "title": "GateScenarioInput"
+      },
+      "GateSummary": {
+        "properties": {
+          "passed": {
+            "type": "integer",
+            "title": "Passed"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "components": {
+            "type": "integer",
+            "title": "Components"
+          }
+        },
+        "type": "object",
+        "required": [
+          "passed",
+          "total",
+          "components"
+        ],
+        "title": "GateSummary"
       },
       "Graph": {
         "properties": {
@@ -1656,6 +2664,10 @@
                 "format": "ipv4interface"
               },
               {
+                "type": "string",
+                "format": "ipv6interface"
+              },
+              {
                 "type": "null"
               }
             ],
@@ -1719,6 +2731,28 @@
           "b"
         ],
         "title": "Link"
+      },
+      "MultiFaultInput": {
+        "properties": {
+          "topology": {
+            "$ref": "#/components/schemas/Topology"
+          },
+          "failures": {
+            "items": {
+              "$ref": "#/components/schemas/Failure"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "title": "Failures"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "topology",
+          "failures"
+        ],
+        "title": "MultiFaultInput"
       },
       "Page_ProjectView_": {
         "properties": {
@@ -1880,6 +2914,30 @@
         ],
         "title": "Rehearsal"
       },
+      "RestoredChecks": {
+        "properties": {
+          "faults": {
+            "items": {
+              "$ref": "#/components/schemas/GateFault"
+            },
+            "type": "array",
+            "title": "Faults"
+          },
+          "checks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Checks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "faults",
+          "checks"
+        ],
+        "title": "RestoredChecks"
+      },
       "Result": {
         "properties": {
           "id": {
@@ -1988,8 +3046,16 @@
       "Route": {
         "properties": {
           "prefix": {
-            "type": "string",
-            "format": "ipv4network",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "ipv4network"
+              },
+              {
+                "type": "string",
+                "format": "ipv6network"
+              }
+            ],
             "title": "Prefix"
           },
           "port": {
@@ -1998,8 +3064,16 @@
             "title": "Port"
           },
           "via": {
-            "type": "string",
-            "format": "ipv4",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "ipv4"
+              },
+              {
+                "type": "string",
+                "format": "ipv6"
+              }
+            ],
             "title": "Via"
           },
           "metric": {
@@ -2027,14 +3101,30 @@
             "title": "At"
           },
           "source": {
-            "type": "string",
-            "format": "ipv4network",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "ipv4network"
+              },
+              {
+                "type": "string",
+                "format": "ipv6network"
+              }
+            ],
             "title": "Source",
             "default": "0.0.0.0/0"
           },
           "destination": {
-            "type": "string",
-            "format": "ipv4network",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "ipv4network"
+              },
+              {
+                "type": "string",
+                "format": "ipv6network"
+              }
+            ],
             "title": "Destination",
             "default": "0.0.0.0/0"
           },
@@ -2057,6 +3147,33 @@
               "deny"
             ],
             "title": "Action"
+          },
+          "port": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,47}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Port"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "in",
+                  "out"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction"
           }
         },
         "additionalProperties": false,
@@ -2283,6 +3400,14 @@
             "type": "array",
             "maxItems": 1024,
             "title": "Checks"
+          },
+          "dependencies": {
+            "items": {
+              "$ref": "#/components/schemas/Dependency"
+            },
+            "type": "array",
+            "maxItems": 128,
+            "title": "Dependencies"
           }
         },
         "additionalProperties": false,

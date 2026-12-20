@@ -284,6 +284,7 @@ def test_public_demo_allows_previews_without_shared_writes(migrated, monkeypatch
             "Baseline",
             "Primary cable outage",
             "Transit VLAN mismatch",
+            "Backup route removed",
         }
         base_id = next(v["id"] for v in versions if v["parent_id"] is None)
         baseline = http.get(f"/api/snapshots/{base_id}").json()
@@ -303,7 +304,7 @@ def test_public_demo_allows_previews_without_shared_writes(migrated, monkeypatch
         )
         assert http.get(root + "/simulations").json()["total"] == 0
         assert http.get("/api/projects").json()["total"] == 1
-        assert http.get(root + "/snapshots").json()["total"] == 3
+        assert http.get(root + "/snapshots").json()["total"] == 4
 
 
 def test_serverless_demo_seeds_each_instance_without_a_database(monkeypatch):
@@ -316,8 +317,111 @@ def test_serverless_demo_seeds_each_instance_without_a_database(monkeypatch):
             assert http.get("/api/health").json() == {"status": "ok"}
             project = http.get("/api/projects").json()["items"][0]
             assert project["id"] == 1
-            assert http.get("/api/projects/1/snapshots").json()["total"] == 3
+            assert http.get("/api/projects/1/snapshots").json()["total"] == 4
             trial = http.post("/api/snapshots/1/simulate-preview", json=DNS)
             assert trial.status_code == 200
             assert len(trial.json()["report"]["regressions"]) == 2
             assert http.post("/api/snapshots/1/simulate", json=DNS).status_code == 403
+
+
+def test_change_gate_and_correction_previews_are_available_publicly(
+    migrated, monkeypatch
+):
+    monkeypatch.setitem(app.state._state, "public_demo", True)
+    with TestClient(app, base_url=LOCAL_URL) as http:
+        base = http.get("/api/examples/campus").json()
+        candidate = http.get("/api/examples/backup-route-removed").json()
+        response = http.post(
+            "/api/change-gate", json={"before": base, "after": candidate}
+        )
+        assert response.status_code == 200, response.text
+        gate = response.json()
+        assert gate["decision"] == "BLOCK"
+        nominal = next(row for row in gate["scenarios"] if not row["faults"])
+        assert nominal["before"]["passed"] == nominal["after"]["passed"] == 7
+        primary = next(
+            row
+            for row in gate["scenarios"]
+            if len(row["faults"]) == 1 and row["faults"][0]["target"] == "Primary"
+        )
+        assert primary["after"]["passed"] == 3
+        assert set(primary["regressions"]) == {
+            "lab-a-exam",
+            "lab-a-dns",
+            "lab-b-exam",
+            "lab-b-dns",
+        }
+        assert gate["corrections"]
+        replay = http.post(
+            "/api/change-gate/scenario",
+            json={"before": base, "after": candidate, "faults": primary["faults"]},
+        )
+        assert replay.status_code == 200
+        assert replay.json()["report"]["regressions"] == primary["regressions"]
+        unknown = http.post(
+            "/api/change-gate/scenario",
+            json={
+                "before": base,
+                "after": candidate,
+                "faults": [{"kind": "link", "target": "Primary"}],
+            },
+        )
+        assert unknown.status_code == 422
+        corrected = http.post(
+            "/api/change-gate",
+            json={"before": base, "after": gate["corrections"][0]["topology"]},
+        )
+        assert corrected.status_code == 200
+        # Existing single points of failure still merit a warning.
+        assert corrected.json()["decision"] == "WARNING"
+        assert not any(row["regressions"] for row in corrected.json()["scenarios"])
+        assert http.get("/api/projects/1/snapshots").json()["total"] == 4
+        assert http.get("/api/projects/1/simulations").json()["total"] == 0
+
+
+def test_v2_examples_and_unsaved_preview_endpoints(client):
+    examples = client.get("/api/examples").json()
+    assert len(examples) == 5
+    for example in examples:
+        data = client.get(f"/api/examples/{example['id']}")
+        assert data.status_code == 200
+        assert (
+            client.post("/api/topology/evaluate", json=data.json()).status_code == 200
+        )
+    assert client.get("/api/examples/unknown").status_code == 404
+    base = client.get("/api/examples/campus").json()
+    failures = [
+        {"kind": "link", "target": "Primary"},
+        {"kind": "link", "target": "Backup"},
+    ]
+    response = client.post(
+        "/api/topology/simulate", json={"topology": base, "failures": failures}
+    )
+    assert response.status_code == 200, response.text
+    assert len(response.json()["report"]["regressions"]) == 5
+    rejected = client.post(
+        "/api/topology/simulate", json={"topology": base, "failures": [failures[0]] * 2}
+    )
+    assert rejected.status_code == 422
+    config = (ROOT / "examples/core-ios.txt").read_text(encoding="utf-8")
+    imported = client.post(
+        "/api/topology/import-cisco",
+        json={
+            "topology": base,
+            "device": "core",
+            "config": config,
+            "port_map": {
+                "GigabitEthernet0/0": "lan30",
+                "GigabitEthernet0/1": "primary",
+                "GigabitEthernet0/2": "standby",
+            },
+        },
+    )
+    assert imported.status_code == 200, imported.text
+    assert not imported.json()["report"]["regressions"]
+    rejected = client.post(
+        "/api/topology/import-cisco",
+        json={"topology": base, "device": "core", "config": "unrecognized command"},
+    )
+    assert rejected.status_code == 422
+    assert client.get("/api/projects/1/snapshots").json()["total"] == 1

@@ -71,6 +71,13 @@ Requests and responses use JSON. Supply `Content-Type: application/json` for POS
 | POST `/snapshots/{s}/simulate` | `kind`, `target` | Stored run detail including the changed topology and report |
 | GET `/projects/{p}/simulations` | Pagination | Page of `id`, `snapshot_id`, `failure`, `created_at` |
 | GET `/simulations/{r}` | None | Run metadata plus `topology` and `report` as saved |
+| GET `/examples` | None | Array of bundled example IDs and labels |
+| GET `/examples/{id}` | Known example ID | Topology JSON |
+| POST `/topology/evaluate` | Topology JSON | Analysis |
+| POST `/topology/simulate` | `topology`, `failures` (0–8) | Preview for an unsaved configuration and compound scenario |
+| POST `/topology/import-cisco` | `topology`, `device`, `config`, optional `port_map` | Validated imported topology and comparison |
+| POST `/change-gate` | `before`, `after`, `max_faults` (1 or 2) | Decision, normal and fault comparisons, verified correction previews |
+| POST `/change-gate/scenario` | `before`, `after`, `faults` from a gate row | Replay the exact comparative fault case |
 
 Every list returns `{"items":[...],"total":N}` with descending IDs. Query parameters are `limit` from 1 to 100 (default 50) and `offset` from 0 (default 0). For example, `/api/projects?limit=10&offset=10` starts at the eleventh row. The total includes rows outside the page. New inserts can move page boundaries between requests. Timestamps are UTC. Project names are unique, case sensitive and trimmed. Snapshot names can repeat. Both are limited to 100 characters.
 
@@ -79,6 +86,20 @@ The input [topology example](../examples/campus.json) and [Pydantic definitions]
 ## Public demo mode
 
 `GET /api/capabilities` returns `public_demo` so the client can show the appropriate controls. `POST /api/snapshots/{snapshot_id}/simulate-preview` takes the same failure input as a saved simulation and returns its topology and report without persisting a run. The hosted demo supports this endpoint along with read operations. Attempts to create a project, create a snapshot or save a simulation return 403.
+
+Version 2.0 stateless endpoints also run in the public demo. Custom JSON, Cisco imports, compound fault previews and change gate requests do not write shared records. The change gate matches a cable by its ID and port attachments. To inspect a scenario, send its complete `faults` array to `/change-gate/scenario` with the same original topology pair. An empty array replays the normal state.
+
+```python
+base = api("/examples/campus")
+candidate = api("/examples/backup-route-removed")
+gate = api("/change-gate", {"before": base, "after": candidate, "max_faults": 2})
+print(gate["decision"], len(gate["scenarios"]))  # BLOCK, 160
+repair = gate["corrections"][0]["topology"]
+recheck = api("/change-gate", {"before": base, "after": repair, "max_faults": 2})
+print(recheck["decision"])  # WARNING (pre-existing fault exposure)
+```
+
+Interactive inputs allow up to 64 devices, 256 interface and static-route rows, 128 rules, 64 checks and 64 dependencies. The gate additionally limits input to 32 devices and 24 checks per side, 256 shared scenarios and a 3.5 MB report. The offline CLI supports larger scenario budgets. See [change gate semantics](CHANGE_GATE.md) and [network model extensions](NETWORK_EXTENSIONS.md).
 
 ## Fault targets
 
@@ -90,6 +111,7 @@ GET `/api/snapshots/{snapshot_id}/rehearsal` ranks eligible individual faults by
 | --- | --- | --- |
 | `router` | `edge` | Set the router down |
 | `switch` | `access` | Set the switch down |
+| `interface` | `edge:primary` | Disable a specific interface |
 | `link` | `Primary` | Disable a cable by link ID |
 | `route` | `edge:0` | Remove the first static route on edge. The index starts at zero in that snapshot |
 | `vlan` | `access:p1` | Move that interface to an unused VLAN |

@@ -1,21 +1,31 @@
-"""IPv4 forwarding table lookup, independent of physical shortest paths."""
+"""IP forwarding table lookup, independent of physical shortest paths."""
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from ipaddress import IPv4Address, IPv4Network
+from typing import Literal
+
+from .models import Address, Prefix
 
 
 @dataclass(frozen=True)
 class Entry:
-    prefix: IPv4Network
+    prefix: Prefix
     port: str
-    via: IPv4Address | None = None
+    via: Address | None = None
     metric: int = 0
+    protocol: Literal["connected", "static", "ospf"] = "static"
 
 
-def select(table: Iterable[Entry], address: IPv4Address) -> Entry | None:
-    """Prefer specificity, then lower metric, then insertion order."""
-    matches = (row for row in table if address in row.prefix)
+def select(table: Iterable[Entry], address: Address) -> Entry | None:
+    """Prefer specificity, protocol preference, metric, then insertion order."""
+    preference = {"connected": 0, "static": 1, "ospf": 2}
+    matches = (
+        row
+        for row in table
+        if address.version == row.prefix.version and address in row.prefix
+    )
     return min(
-        matches, key=lambda row: (-row.prefix.prefixlen, row.metric), default=None
+        matches,
+        key=lambda row: (-row.prefix.prefixlen, preference[row.protocol], row.metric),
+        default=None,
     )

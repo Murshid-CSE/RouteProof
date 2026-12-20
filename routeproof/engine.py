@@ -2,7 +2,7 @@
 
 import json
 from difflib import unified_diff
-from ipaddress import IPv4Interface
+from ipaddress import ip_interface
 
 from . import __version__
 from .forwarding import Network
@@ -10,12 +10,28 @@ from .graph import analyze
 from .models import Failure, Topology
 
 
-def evaluate(topology: Topology) -> dict:
+def evaluate(topology: Topology, *, include_routing_tables: bool = True) -> dict:
     network = Network(topology)
-    return {
+    result = {
         "graph": analyze(topology),
         "checks": [network.check(c) for c in topology.checks],
     }
+    if include_routing_tables and any(d.ospf for d in topology.devices):
+        result["routing_tables"] = {
+            d.id: [
+                {
+                    "prefix": str(row.prefix),
+                    "port": row.port,
+                    "via": str(row.via) if row.via else None,
+                    "metric": row.metric,
+                    "protocol": row.protocol,
+                }
+                for row in network.tables[d.id]
+            ]
+            for d in topology.devices
+            if d.ospf
+        }
+    return result
 
 
 def simulate(topology: Topology, failure: Failure) -> Topology:
@@ -42,9 +58,13 @@ def simulate(topology: Topology, failure: Failure) -> Topology:
         for p in device.interfaces:
             if f"{device.id}:{p.name}" != target:
                 continue
+            if kind == "interface" and p.up:
+                p.up = False
+                return changed
             if kind == "subnet" and p.ip:
-                mask = 32 if p.ip.network.prefixlen != 32 else 0
-                p.ip = IPv4Interface(f"{p.ip.ip}/{mask}")
+                maximum = p.ip.max_prefixlen
+                mask = maximum if p.ip.network.prefixlen != maximum else 0
+                p.ip = ip_interface(f"{p.ip.ip}/{mask}")
                 return changed
             if kind == "vlan":
                 used = {i.vlan for d in changed.devices for i in d.interfaces}

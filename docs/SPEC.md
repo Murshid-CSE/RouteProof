@@ -1,5 +1,9 @@
 # RouteProof software requirements specification
 
+## Version 2.0 scope supplement
+
+The original specification below describes the supported 1.x baseline. Version 2.0 adds requirements for shared-fault differential analysis, transparent approval rules, verified correction previews, simultaneous faults, a topology editor, Cisco configuration import, IPv6, simplified steady-state OSPF and service prerequisites. The precise requirements, acceptance cases and limits for these features appear in [change gate semantics](CHANGE_GATE.md), [network model extensions](NETWORK_EXTENSIONS.md) and [version 2 engineering notes](V2_RELEASE.md). Existing snapshot and database contracts are preserved with optional input fields.
+
 ## 1. Purpose and actors
 
 A student or authorized lab operator supplies a proposed configuration and wants to know which explicitly defined communications could fail or become exposed. A reviewer must be able to reproduce each decision, inspect the assumptions and rehearse a previous configuration. This is a local, single-operator teaching tool. The interface has no user accounts. The system boundary ends at the local database, browser and files.

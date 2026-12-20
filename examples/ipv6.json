@@ -1,0 +1,28 @@
+{
+  "devices": [
+    {
+      "id": "pc", "label": "IPv6 workstation", "kind": "endpoint",
+      "interfaces": [{"name": "nic", "ip": "2001:db8:10::10/64", "vlan": 10}],
+      "routes": [{"prefix": "::/0", "port": "nic", "via": "2001:db8:10::1"}]
+    },
+    {
+      "id": "r", "label": "IPv6 gateway", "kind": "router",
+      "interfaces": [
+        {"name": "left", "ip": "2001:db8:10::1/64", "vlan": 10},
+        {"name": "right", "ip": "2001:db8:20::1/64", "vlan": 20}
+      ]
+    },
+    {
+      "id": "srv", "label": "IPv6 resolver", "kind": "endpoint", "services": ["dns"],
+      "interfaces": [{"name": "nic", "ip": "2001:db8:20::53/64", "vlan": 20}],
+      "routes": [{"prefix": "::/0", "port": "nic", "via": "2001:db8:20::1"}]
+    }
+  ],
+  "links": [
+    {"id": "A", "a": "pc:nic", "b": "r:left"},
+    {"id": "B", "a": "srv:nic", "b": "r:right"}
+  ],
+  "checks": [
+    {"id": "q", "label": "IPv6 DNS", "source": "pc", "destination": "srv", "service": "dns", "expect": "permit"}
+  ]
+}

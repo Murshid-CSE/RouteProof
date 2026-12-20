@@ -1,5 +1,7 @@
 # RouteProof study guide
 
+For version 2.0 change gate, fault comparisons, correction search, Cisco importer, IPv6, OSPF and service dependency code, begin with [version 2.0 engineering notes](V2_RELEASE.md), [change gate semantics](CHANGE_GATE.md), and [network model extensions](NETWORK_EXTENSIONS.md). Use the new interview exercises in the release notes alongside the original study guide below.
+
 Start with a trace you can predict. Then study the graph, persistence and browser. Before reading a test, write down the result you expect and why. Use the [specification](SPEC.md) as a reference when the behavior surprises you.
 
 ## Lesson 1 — Follow one packet

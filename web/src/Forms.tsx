@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Download, FlaskConical, Save, Upload } from 'lucide-react'
+import { Download, FlaskConical, Plus, Save, Upload, X } from 'lucide-react'
 import { download } from './api'
 import {
   failures,
@@ -12,24 +12,31 @@ import {
 export function Simulator({
   topology,
   submit,
+  combined,
   publicDemo,
 }: {
   topology: Topology
   submit: (f: Failure) => void
+  combined?: (faults: Failure[]) => void
   publicDemo: boolean
 }) {
   const [kind, setKind] = useState<Kind>('router')
+  const [queued, setQueued] = useState<Failure[]>([])
+  const [selectedTarget, setSelectedTarget] = useState('')
   const options = targets(topology, kind)
+  const target = options.some(([id]) => id === selectedTarget) ? selectedTarget : options[0]?.[0] ?? ''
+  const duplicate = queued.some((f) => f.kind === kind && f.target === target)
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault()
-        const target = new FormData(e.currentTarget).get('target') as string
-        submit({ kind, target })
+        const fault = { kind, target }
+        if (queued.length && combined) combined([...queued, fault])
+        else submit(fault)
       }}
     >
       <p>
-        Apply one fault to a copy of this snapshot.{' '}
+        Apply one or two simultaneous faults to a copy of this snapshot.{' '}
         {publicDemo
           ? 'The report stays in this tab until you leave or reload.'
           : 'The result will be saved in Reports.'}
@@ -46,7 +53,7 @@ export function Simulator({
       </label>
       <label>
         Target
-        <select required key={kind} name="target" disabled={!options.length}>
+        <select aria-label="Target" required key={kind} name="target" value={target} onChange={(e) => setSelectedTarget(e.target.value)} disabled={!options.length}>
           {options.map(([id, label]) => (
             <option key={id} value={id}>
               {label}
@@ -57,7 +64,11 @@ export function Simulator({
       {!options.length && (
         <p>No eligible targets. Select a different failure type.</p>
       )}
-      <button className="primary" disabled={!options.length}>
+      {queued.map((fault, index) => <div key={index} className="scenario queuedFault"><strong>{failures[fault.kind]} · {fault.target}</strong><button className="icon" type="button" title="Remove queued fault" aria-label="Remove queued fault" onClick={() => setQueued([])}><X size={16}/></button></div>)}
+      {combined && queued.length === 0 && <button className="secondary" type="button" disabled={!target} onClick={() => setQueued([{ kind, target }])}><Plus size={16}/> Add another fault</button>}
+      {duplicate && <p>Choose a distinct second fault.</p>}
+      {!!queued.length && <p className="muted">Combined simulations are read-only previews. Export the report to retain evidence.</p>}
+      <button className="primary" disabled={!options.length || duplicate}>
         <FlaskConical size={17} />
         Run simulation
       </button>

@@ -1,0 +1,55 @@
+{
+  "devices": [
+    {
+      "id": "pc", "label": "Lab PC", "kind": "endpoint", "x": 0, "y": 1,
+      "interfaces": [{"name": "nic", "ip": "192.0.2.10/24", "vlan": 10}],
+      "routes": [{"prefix": "0.0.0.0/0", "port": "nic", "via": "192.0.2.1"}]
+    },
+    {
+      "id": "r1", "label": "Edge R1", "kind": "router", "ospf": true, "x": 1, "y": 1,
+      "interfaces": [
+        {"name": "lan", "ip": "192.0.2.1/24", "vlan": 10},
+        {"name": "north", "ip": "10.0.12.1/30", "vlan": 12},
+        {"name": "south", "ip": "10.0.13.1/30", "vlan": 13}
+      ]
+    },
+    {
+      "id": "r2", "label": "North R2", "kind": "router", "ospf": true, "x": 2, "y": 0,
+      "interfaces": [
+        {"name": "west", "ip": "10.0.12.2/30", "vlan": 12},
+        {"name": "east", "ip": "10.0.24.1/30", "vlan": 24}
+      ]
+    },
+    {
+      "id": "r3", "label": "South R3", "kind": "router", "ospf": true, "x": 2, "y": 2,
+      "interfaces": [
+        {"name": "west", "ip": "10.0.13.2/30", "vlan": 13},
+        {"name": "east", "ip": "10.0.34.1/30", "vlan": 34}
+      ]
+    },
+    {
+      "id": "r4", "label": "Core R4", "kind": "router", "ospf": true, "x": 3, "y": 1,
+      "interfaces": [
+        {"name": "north", "ip": "10.0.24.2/30", "vlan": 24},
+        {"name": "south", "ip": "10.0.34.2/30", "vlan": 34},
+        {"name": "lan", "ip": "198.51.100.1/24", "vlan": 20}
+      ]
+    },
+    {
+      "id": "srv", "label": "Resolver", "kind": "endpoint", "x": 4, "y": 1, "services": ["dns"],
+      "interfaces": [{"name": "nic", "ip": "198.51.100.53/24", "vlan": 20}],
+      "routes": [{"prefix": "0.0.0.0/0", "port": "nic", "via": "198.51.100.1"}]
+    }
+  ],
+  "links": [
+    {"id": "Lab", "a": "pc:nic", "b": "r1:lan"},
+    {"id": "North-1", "a": "r1:north", "b": "r2:west", "cost": 2},
+    {"id": "North-2", "a": "r2:east", "b": "r4:north", "cost": 2},
+    {"id": "South-1", "a": "r1:south", "b": "r3:west", "cost": 5},
+    {"id": "South-2", "a": "r3:east", "b": "r4:south", "cost": 5},
+    {"id": "Resolver", "a": "r4:lan", "b": "srv:nic"}
+  ],
+  "checks": [
+    {"id": "q", "label": "Lab DNS via OSPF", "source": "pc", "destination": "srv", "service": "dns", "expect": "permit"}
+  ]
+}

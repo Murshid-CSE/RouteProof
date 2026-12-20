@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import cytoscape, { type Core } from 'cytoscape'
 import {
   ArrowLeftRight,
@@ -8,8 +8,13 @@ import {
   Minimize2,
   Minus,
   Monitor,
+  Pause,
+  Play,
   Plus,
+  RotateCcw,
   Server,
+  SkipBack,
+  SkipForward,
   Workflow,
 } from 'lucide-react'
 import { availablePorts, type Device, type Failure, type Topology, type Result } from './model'
@@ -20,6 +25,7 @@ type Props = {
   failure?: Failure
   inspect: (device: Device) => void
   graph: () => void
+  onMove?: (positions: Record<string, { x: number; y: number }>) => void
 }
 
 // x and y are logical grid positions. Narrow screens rotate the whole layout
@@ -140,17 +146,35 @@ function Glyph({ device, server }: { device: Device; server: boolean }) {
   return server ? <Server /> : <Monitor />
 }
 
-export default function Network({ topology, check, failure, inspect, graph }: Props) {
+export default function Network({ topology, check, failure, inspect, graph, onMove }: Props) {
   const canvas = useRef<HTMLDivElement>(null)
   const nodes = useRef<HTMLDivElement>(null)
   const instance = useRef<Core | null>(null)
   const [expanded, expand] = useState(false)
   const [direction, setDirection] = useState<'forward' | 'reverse'>('forward')
+  const [step, setStep] = useState<number | null>(null)
+  const [playing, setPlaying] = useState(false)
+  const drag = useRef<{ id: string; x: number; y: number; moved: boolean } | null>(null)
+  const suppressClick = useRef(false)
   const reverse = direction === 'reverse' && !!check?.reverse.length
   const path = reverse ? check?.reverse : check?.forward
   const links = reverse ? check?.reverse_links : check?.forward_links
   const failed = check && !check.passed
-  const route = new Set(path)
+  const shownPath = step === null ? path : path?.slice(0, step + 1)
+  const shownLinks = step === null ? links : links?.slice(0, step)
+  const route = new Set(shownPath)
+  const lastStep = Math.max(0, (path?.length ?? 1) - 1)
+
+  useEffect(() => {
+    setStep(null)
+    setPlaying(false)
+  }, [check?.id, topology, direction])
+  useEffect(() => {
+    if (!playing || step === null) return
+    if (step >= lastStep) { setPlaying(false); return }
+    const timer = window.setTimeout(() => setStep(step + 1), 800)
+    return () => window.clearTimeout(timer)
+  }, [playing, step, lastStep])
 
   useLayoutEffect(() => {
     const cy = build(canvas.current!, topology)
@@ -170,7 +194,7 @@ export default function Network({ topology, check, failure, inspect, graph }: Pr
       positionGraph(cy, topology.devices)
       sync()
     }
-    cy.on('pan zoom', sync)
+    cy.on('pan zoom position', sync)
     const observer = new ResizeObserver(fit)
     observer.observe(canvas.current!)
     fit()
@@ -185,13 +209,13 @@ export default function Network({ topology, check, failure, inspect, graph }: Pr
     const cy = instance.current!
     cy.batch(() => {
       cy.edges().removeClass('active out in impact')
-      links?.forEach((id, i) => {
+      shownLinks?.forEach((id, i) => {
         const edge = cy.getElementById('link:' + id)
         const forward = edge.data('source') === path?.[i]
         edge.addClass('active ' + (forward ? 'out' : 'in') + (failed ? ' impact' : ''))
       })
     })
-  }, [topology, path, links, failed])
+  }, [topology, path, shownLinks, failed])
 
   useLayoutEffect(() => {
     if (!expanded) return
@@ -209,6 +233,31 @@ export default function Network({ topology, check, failure, inspect, graph }: Pr
       renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 },
     })
   }
+  function move(event: PointerEvent<HTMLButtonElement>) {
+    const active = drag.current
+    const cy = instance.current
+    if (!active || !cy || !onMove) return
+    if (!active.moved && Math.hypot(event.clientX - active.x, event.clientY - active.y) < 5) return
+    active.moved = true
+    const box = canvas.current!.getBoundingClientRect()
+    cy.getElementById(active.id).renderedPosition({
+      x: Math.max(30, Math.min(box.width - 30, event.clientX - box.left)),
+      y: Math.max(30, Math.min(box.height - 30, event.clientY - box.top)),
+    })
+  }
+  function finishDrag() {
+    const active = drag.current
+    drag.current = null
+    const cy = instance.current
+    if (!active?.moved || !cy || !onMove) return
+    suppressClick.current = true
+    const tall = cy.width() < 570
+    const positions = Object.fromEntries(topology.devices.map((device) => {
+      const { x, y } = cy.getElementById(device.id).position()
+      return [device.id, { x: (tall ? y : x) / 100, y: (tall ? x : y) / 100 }]
+    }))
+    onMove(positions)
+  }
   const componentName = (id: string) => topology.devices.find((d) => d.id === id)?.label || id
   const serverId = failure?.kind === 'dns' ? failure.target : null
   return (
@@ -220,7 +269,7 @@ export default function Network({ topology, check, failure, inspect, graph }: Pr
         <div>
           <h2>Network topology</h2>
           <p className="muted">
-            {topology.devices.length} devices <span>·</span> {topology.links.length} links
+            {topology.devices.length} devices <span>·</span> {topology.links.length} links {onMove && '· Drag devices to arrange'}
           </p>
         </div>
         <div className="inline">
@@ -238,7 +287,7 @@ export default function Network({ topology, check, failure, inspect, graph }: Pr
           </button>
         </div>
       </div>
-      <div className="stage">
+      <div className={'stage' + (onMove ? ' editableGraph' : '')}>
         <div className="canvas" ref={canvas} />
         <div className="nodes" ref={nodes}>
           {topology.devices.map((d) => {
@@ -254,12 +303,17 @@ export default function Network({ topology, check, failure, inspect, graph }: Pr
                   'device ' +
                   type +
                   (route.has(d.id) ? ' member' : '') +
+                  (step !== null && path?.[step] === d.id ? ' packetNode' : '') +
                   (!d.up ? ' down' : '') +
                   (impact ? ' affected' : '')
                 }
                 title={d.label + ' · ' + type + ' · ' + (d.up ? 'Up' : 'Down')}
                 aria-label={'Inspect ' + d.label + ', ' + type + ', ' + (d.up ? 'up' : 'down')}
-                onClick={() => inspect(d)}
+                onPointerDown={onMove ? (event) => { suppressClick.current = false; drag.current = { id: d.id, x: event.clientX, y: event.clientY, moved: false }; event.currentTarget.setPointerCapture(event.pointerId) } : undefined}
+                onPointerMove={onMove ? move : undefined}
+                onPointerUp={onMove ? finishDrag : undefined}
+                onPointerCancel={onMove ? finishDrag : undefined}
+                onClick={() => { if (!suppressClick.current) inspect(d); suppressClick.current = false }}
               >
                 <span className="glyph">
                   <Glyph device={d} server={server} />
@@ -334,6 +388,15 @@ export default function Network({ topology, check, failure, inspect, graph }: Pr
             : 'Select a policy check to view its path.'}
         </span>
       </footer>
+      {!!path?.length && <div className="playback">
+        <div className="inline playbackControls">
+          <button className="icon" title="Restart packet trace" aria-label="Restart packet trace" onClick={() => { setStep(0); setPlaying(false) }}><RotateCcw /></button>
+          <button className="icon" title="Previous hop" aria-label="Previous hop" disabled={step === null || step === 0} onClick={() => { setPlaying(false); setStep(Math.max(0, (step ?? 0) - 1)) }}><SkipBack /></button>
+          <button className="primary playbackPlay" aria-label={playing ? 'Pause packet trace' : 'Play packet trace'} onClick={() => { if (playing) setPlaying(false); else { if (step === null || step >= lastStep) setStep(0); setPlaying(true) } }}>{playing ? <Pause size={15}/> : <Play size={15} />}{playing ? 'Pause' : 'Play packet'}</button>
+          <button className="icon" title="Next hop" aria-label="Next hop" disabled={step !== null && step >= lastStep} onClick={() => { setPlaying(false); setStep(step === null ? 0 : Math.min(lastStep, step + 1)) }}><SkipForward /></button>
+        </div>
+        <p className="playbackText" aria-live="polite">{step === null ? 'Replay the selected packet path hop by hop.' : step === lastStep ? (reverse || !check?.reverse.length ? (check?.reason ?? 'End of path') : 'Request path complete. Switch to the return path to inspect replies.') : 'Hop ' + (step + 1) + '/' + path.length + ' · ' + componentName(path[step])}</p>
+      </div>}
     </section>
   )
 }

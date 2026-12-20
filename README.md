@@ -1,12 +1,35 @@
-# RouteProof
+# RouteProof 2.0
 
 **[Try the live RouteProof demo](https://routeproof-lake.vercel.app)**
 
 **Network Change Impact Prediction and Validation Platform**
 
 [![RouteProof CI](https://github.com/Murshid-CSE/RouteProof/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Murshid-CSE/RouteProof/actions/workflows/ci.yml)
+[![Network change validation](https://github.com/Murshid-CSE/RouteProof/actions/workflows/network-validation.yml/badge.svg?branch=main)](https://github.com/Murshid-CSE/RouteProof/actions/workflows/network-validation.yml)
 
 Can both labs reach the exam portal after a network change? Can faculty still access records while student traffic stays blocked? RouteProof evaluates those requirements on a fictional campus, shows where a request or reply stops, and saves the evidence for comparison.
+
+## Catch hidden redundancy failures
+
+Open **Change gate**, compare Meridian Campus with **Backup route removed**, and run the gate. The proposal passes all seven requirements in normal operation. When the primary cable fails, both labs lose access to DNS and the exam portal because the remaining route cannot carry replies back. The gate finds the regression automatically and retests a configuration correction.
+
+| Scenario | Accepted topology | Proposed topology |
+|---|---:|---:|
+| Normal operation | 7/7 | 7/7 |
+| Primary cable fails | 7/7 | 3/7 |
+| Primary cable fails after verified repair | 7/7 | 7/7 |
+
+The gate compares 40 scenarios at single-fault depth and 160 at paired physical-fault depth, including the normal state. Its decision follows explicit policy conditions. Warning indicates existing fault exposure or changed paths, while Block identifies failed normal requirements, removed requirements or newly broken behavior under shared failures.
+
+- **Configuration review and GitOps** — inspect differential scenarios, export evidence, preview verified corrections, and run the same gate in CI.
+- **Interactive lab** — edit devices, interfaces and links, explore packet traces and combined faults, and import a documented Cisco IOS subset.
+- **Additional network models** — run the standalone IPv6, steady-state OSPF and service dependency examples.
+
+[Change gate and CI instructions](docs/CHANGE_GATE.md) · [Networking extensions and limits](docs/NETWORK_EXTENSIONS.md) · [Version 2.0 verification](docs/V2_RELEASE.md)
+
+![RouteProof 2.0 change gate evidence showing 7/7 normal checks, a 7/7 to 3/7 primary link-loss regression, and a verified correction](docs/images/v2-gate.png)
+
+[Dark mobile dashboard preview](docs/images/v2-mobile.png)
 
 [Run locally](#run-locally) · [Five-minute demo](docs/DEMO.md) · [Architecture](docs/ARCHITECTURE.md) · [API](docs/API.md) · [Test evidence](docs/EVIDENCE.md) · [Study guide](docs/STUDY.md)
 
@@ -66,6 +89,7 @@ With the [development environment](docs/OPERATIONS.md) active, run the following
 ```sh
 python -m routeproof examples/campus.json --fail vlan core:primary
 python -m routeproof.audit examples/campus.json rehearsal.md
+python -m routeproof.gate examples/campus.json examples/backup-route-removed.json --max-faults 2 --summary
 python -m pytest -q
 python -m benchmarks.measure
 python -m benchmarks.validation
@@ -78,13 +102,14 @@ See the [release audit](docs/RELEASE_AUDIT.md) for verification results, publica
 | Measurement | Recorded scope |
 |---|---|
 | [Graph reference](benchmarks/results.md) | 20/20 paired benchmark outputs matched NetworkX. The test suite separately checks the 1,253-graph atlas. |
-| [Forwarding benchmark](benchmarks/validation.md) | 1,002 devices, 1,000 checks. Median 733.75 ms including JSON parsing, graph analysis and validation. All 1,000 constructed labels matched. |
+| [Forwarding benchmark](benchmarks/validation.md) | 1,002 devices, 1,000 checks. All 1,000 constructed labels matched. Includes parsing, graph analysis and validation. |
+| [Change gate benchmark](benchmarks/gate-results.md) | Single-fault and paired physical-fault comparisons, with measured elapsed time and peak Python allocations. |
 
 The benchmark distribution is synthetic. Timings exclude HTTP, storage and rendering. No inference about real campus performance or accuracy follows from those results.
 
 ## Scope and reading order
 
-RouteProof is a local IPv4 teaching model for synthetic or explicitly authorized lab data. It sends no modeled traffic and deploys no configuration. It does not emulate dynamic routing, trunks, NAT, packet timing or full firewall and application semantics. The diagram explains modeled decisions. Independent exercises are provided for a second simulator.
+RouteProof is a teaching and validation model for synthetic or explicitly authorized lab data. IPv4 and IPv6 static routing, access VLANs, logical services, scoped access rules and a simplified single-area link-state model are supported. The model excludes trunks, NAT, packet timing, protocol exchanges and convergence transients, and captures only a documented subset of device configuration syntax. The diagram explains modeled decisions. The live demo performs stateless previews. Local operation supports persistent history and editable lab projects. Independent lab exercises and their evidence are documented separately.
 
 | Goal | Start here |
 |---|---|

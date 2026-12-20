@@ -13,8 +13,13 @@ flowchart LR
     CLI --> V
     V --> E[Evaluation and comparison]
     E --> G[Physical multigraph]
-    E --> F[IPv4 forwarding and ACLs]
+    E --> F[IPv4 and IPv6 forwarding and ACLs]
     F --> R[Longest prefix lookup]
+    F --> O[OSPF-style SPF and service dependencies]
+    A --> Gate[Change gate and correction trials]
+    Gate --> E
+    A --> Import[Cisco subset importer]
+    Import --> V
     A --> S[SQLAlchemy session]
     S --> P[(PostgreSQL or local SQLite)]
     M[Alembic] --> P
@@ -53,7 +58,24 @@ sequenceDiagram
     end
 ```
 
-A snapshot GET evaluates current code. A simulation GET replays stored evidence with the recorded engine version when available. A comparison or rollback preview reads two snapshots from the same project. Saving a preview creates a new child. A rehearsal GET evaluates multiple independent faults on one snapshot and returns only summary rows. The API provides no in-place edit, branch merge or automatic live change. See the [relational schema and constraints](API.md).
+A snapshot GET evaluates current code. A simulation GET replays stored evidence with the recorded engine version when available. A comparison or rollback preview reads two snapshots from the same project. Saving a preview creates a new child. A rehearsal GET evaluates multiple independent faults on one snapshot and returns only summary rows. Version 2 adds stateless draft evaluation, compound simulation, import, and an automated resilience gate which evaluates the same component identities in both snapshots. See the [relational schema and constraints](API.md).
+
+```mermaid
+flowchart TD
+    Proposal[Accepted and proposed JSON] --> Validate[Pydantic validation]
+    Validate --> Suite[Union of component fault identities]
+    Suite --> A[Evaluate accepted state under each fault]
+    Suite --> B[Evaluate proposed state under each fault]
+    A --> Compare[Compare stable intent outcomes]
+    B --> Compare
+    Compare --> Decision[Deterministic PASS / WARNING / BLOCK]
+    Compare --> Repair[Revert candidate changes individually]
+    Repair --> Retest[Run shared scenarios again]
+    Decision --> Report[Decision and evidence]
+    Retest --> Report
+```
+
+The UI and the GitOps CLI use the same gate engine. The browser sends complete draft topologies, which allows the public demonstration to use a small temporary seeded database while previews remain isolated from other visitors. The scope of the analysis is controlled by interactive size limits and scenario budgets. CLI runs can use larger scenario budgets.
 
 ## Campus design
 

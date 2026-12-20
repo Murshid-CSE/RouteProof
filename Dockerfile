@@ -3,6 +3,7 @@ WORKDIR /ui
 COPY web/package*.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ .
+COPY examples/ /examples/
 RUN npm run build
 
 FROM python:3.11-slim
