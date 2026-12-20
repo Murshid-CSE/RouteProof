@@ -1,6 +1,11 @@
 import { Download, FileText, GitCompare, History, Plus } from 'lucide-react'
 import { download } from './api'
-import { failures, type HistoryItem, type Version, type Snapshot } from './model'
+import {
+  failures,
+  type HistoryItem,
+  type Version,
+  type Snapshot,
+} from './model'
 
 const stamp = (time: string) => new Date(time).toLocaleString()
 export const versionName = (v: Version) => '#' + v.id + ' · ' + v.name
@@ -16,7 +21,7 @@ export function Versions({
   versions: Version[]
   current: Snapshot
   load: (id: number) => void
-  create: () => void
+  create?: () => void
   compare: (before: number, after: number) => void
   rollback: (to: number) => void
 }) {
@@ -40,10 +45,12 @@ export function Versions({
             <Download size={16} />
             Export JSON
           </button>
-          <button className="primary" onClick={create}>
-            <Plus size={17} />
-            New snapshot
-          </button>
+          {create && (
+            <button className="primary" onClick={create}>
+              <Plus size={17} />
+              New snapshot
+            </button>
+          )}
         </div>
       </div>
       {versions.length > 1 ? (
@@ -58,7 +65,10 @@ export function Versions({
         >
           <label>
             Before
-            <select name="before" defaultValue={current.parent_id ?? current.id}>
+            <select
+              name="before"
+              defaultValue={current.parent_id ?? current.id}
+            >
               {options}
             </select>
           </label>
@@ -67,7 +77,9 @@ export function Versions({
             <select
               name="after"
               defaultValue={
-                current.parent_id ? current.id : versions.find((v) => v.id !== current.id)?.id
+                current.parent_id
+                  ? current.id
+                  : versions.find((v) => v.id !== current.id)?.id
               }
             >
               {options}
@@ -118,13 +130,25 @@ export function Versions({
   )
 }
 
-export function Reports({ runs, open }: { runs: HistoryItem[]; open: (r: HistoryItem) => void }) {
+export function Reports({
+  runs,
+  open,
+  publicDemo,
+}: {
+  runs: HistoryItem[]
+  open: (r: HistoryItem) => void
+  publicDemo: boolean
+}) {
   return (
     <>
       <div className="title">
         <div>
           <h1>Reports</h1>
-          <p>Saved simulations across all snapshots in this project.</p>
+          <p>
+            {publicDemo
+              ? 'Up to 20 reports from this tab. Download a report to keep it.'
+              : 'Saved simulations across all snapshots in this project.'}
+          </p>
         </div>
       </div>
       <section className="card">
@@ -133,7 +157,8 @@ export function Reports({ runs, open }: { runs: HistoryItem[]; open: (r: History
         </div>
         {!runs.length && (
           <p className="empty">
-            Run a failure simulation on the topology to save your first impact report.
+            Run a failure simulation on the topology to save your first impact
+            report.
           </p>
         )}
         {runs.map((r) => (

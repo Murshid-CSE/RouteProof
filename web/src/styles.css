@@ -738,6 +738,9 @@ pre {
   margin: 0;
   gap: 10px;
 }
+.public-demo {
+  margin: 16px 0 0;
+}
 .rehearsalRow > div {
   flex: 1 1 230px;
 }

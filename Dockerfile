@@ -17,4 +17,4 @@ COPY alembic/ alembic/
 COPY --from=ui /ui/dist web/dist/
 USER 10001
 EXPOSE 8000
-CMD ["sh", "-c", "python -m alembic upgrade head && exec python -m uvicorn routeproof.api:app --host 0.0.0.0 --port 8000"]
+CMD ["sh", "-c", "python -m alembic upgrade head && exec python -m uvicorn routeproof.api:app --host 0.0.0.0 --port ${PORT:-8000}"]

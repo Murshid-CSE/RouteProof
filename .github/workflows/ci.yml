@@ -39,6 +39,10 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm test
+      - name: Verify the public demo
+        run: npm test -- e2e/public.spec.ts
+        env:
+          ROUTEPROOF_PUBLIC_DEMO: "1"
       - run: docker compose config --quiet
       - name: Verify Compose startup
         run: |

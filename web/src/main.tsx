@@ -1,4 +1,4 @@
-import { useState, useEffect, lazy, Suspense } from 'react'
+import { useState, useEffect, useRef, lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowLeft,
@@ -56,6 +56,7 @@ type Dialog =
   | 'Fault rehearsal'
   | Device
 type Workspace = {
+  publicDemo: boolean
   projects: Project[]
   project: Project
   versions: Version[]
@@ -80,6 +81,7 @@ function App() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [rehearsal, setRehearsal] = useState<RehearsalReport>()
+  const sessionRuns = useRef<Simulation[]>([])
 
   async function perform(action: () => Promise<void>, closeDialog = true) {
     if (busy) return
@@ -106,19 +108,29 @@ function App() {
   }
 
   async function loadProject(id?: number, snapshotId?: number) {
-    const projects = await all<Project>('/projects')
+    const [{ public_demo: publicDemo }, projects] = await Promise.all([
+      request<{ public_demo: boolean }>('/capabilities'),
+      all<Project>('/projects'),
+    ])
     const project = projects.find((p) => p.id === id) ?? projects[0]
     if (!project)
       throw new Error(
         'No projects found. Restart the API to load the campus sample.',
       )
     const base = '/projects/' + project.id
-    const [versions, runs, snapshot] = await Promise.all([
+    const [versions, runs] = await Promise.all([
       all<Version>(base + '/snapshots'),
-      all<HistoryItem>(base + '/simulations'),
-      request<Snapshot>('/snapshots/' + (snapshotId ?? project.latest_id)),
+      publicDemo
+        ? sessionRuns.current
+        : all<HistoryItem>(base + '/simulations'),
     ])
-    setWorkspace({ projects, project, versions, runs, snapshot })
+    const demoBaseline = publicDemo
+      ? versions.find((v) => v.parent_id === null)?.id
+      : undefined
+    const snapshot = await request<Snapshot>(
+      '/snapshots/' + (snapshotId ?? demoBaseline ?? project.latest_id),
+    )
+    setWorkspace({ publicDemo, projects, project, versions, runs, snapshot })
     display()
   }
 
@@ -146,7 +158,7 @@ function App() {
     )
 
   const active = workspace
-  const { projects, project, versions, runs, snapshot } = active
+  const { publicDemo, projects, project, versions, runs, snapshot } = active
   const topology = scenario?.topology ?? snapshot.topology
   const analysis = scenario?.report.after ?? snapshot.analysis
   const { checks, graph } = analysis
@@ -188,6 +200,23 @@ function App() {
   }
   function simulate(failure: Failure) {
     void perform(async () => {
+      if (publicDemo) {
+        const preview = await request<Preview>(
+          '/snapshots/' + snapshot.id + '/simulate-preview',
+          failure,
+        )
+        const run: Simulation = {
+          ...preview,
+          failure,
+          id: (sessionRuns.current[0]?.id ?? 0) + 1,
+          snapshot_id: snapshot.id,
+          created_at: new Date().toISOString(),
+        }
+        sessionRuns.current = [run, ...sessionRuns.current].slice(0, 20)
+        setWorkspace({ ...active, runs: sessionRuns.current })
+        display(simulationView(run))
+        return
+      }
       const run = await request<Simulation>(
         '/snapshots/' + snapshot.id + '/simulate',
         failure,
@@ -209,9 +238,12 @@ function App() {
   function openReport(item: HistoryItem) {
     void perform(async () => {
       const [run, base] = await Promise.all([
-        request<Simulation>('/simulations/' + item.id),
+        publicDemo
+          ? sessionRuns.current.find((run) => run.id === item.id)
+          : request<Simulation>('/simulations/' + item.id),
         request<Snapshot>('/snapshots/' + item.snapshot_id),
       ])
+      if (!run) throw new Error('This session report is no longer available.')
       setWorkspace({ ...active, snapshot: base })
       display(simulationView(run))
     })
@@ -295,19 +327,27 @@ function App() {
               </select>
               <ChevronDown size={15} />
             </label>
-            <button
-              className="icon"
-              title="New project"
-              aria-label="New project"
-              onClick={() => open('New project')}
-            >
-              <Plus />
-            </button>
+            {!publicDemo && (
+              <button
+                className="icon"
+                title="New project"
+                aria-label="New project"
+                onClick={() => open('New project')}
+              >
+                <Plus />
+              </button>
+            )}
           </div>
         </div>
       </header>
       <main className="wrap" inert={busy}>
         {!modal && warning}
+        {publicDemo && (
+          <p className="scenario public-demo">
+            <strong>Public demo</strong> · Sample snapshots are read-only. Try
+            faults and download reports before closing this tab.
+          </p>
+        )}
         {tab === 'Topology' && (
           <>
             <div className="title">
@@ -344,13 +384,15 @@ function App() {
                       <ArrowLeft size={16} />
                       Back to snapshot
                     </button>
-                    <button
-                      className="primary"
-                      onClick={() => open('New snapshot')}
-                    >
-                      <Save size={16} />
-                      Save as snapshot
-                    </button>
+                    {!publicDemo && (
+                      <button
+                        className="primary"
+                        onClick={() => open('New snapshot')}
+                      >
+                        <Save size={16} />
+                        Save as snapshot
+                      </button>
+                    )}
                   </>
                 ) : (
                   <>
@@ -447,15 +489,21 @@ function App() {
             versions={versions}
             current={snapshot}
             load={showVersion}
-            create={() => {
-              setScenario(undefined)
-              open('New snapshot')
-            }}
+            create={
+              publicDemo
+                ? undefined
+                : () => {
+                    setScenario(undefined)
+                    open('New snapshot')
+                  }
+            }
             compare={compare}
             rollback={rollback}
           />
         )}
-        {tab === 'Reports' && <Reports runs={runs} open={openReport} />}
+        {tab === 'Reports' && (
+          <Reports runs={runs} open={openReport} publicDemo={publicDemo} />
+        )}
       </main>
       {modal && (
         <Modal
@@ -473,7 +521,11 @@ function App() {
             {typeof modal !== 'string' ? (
               <DeviceDetails device={modal} topology={topology} />
             ) : modal === 'Simulate failure' ? (
-              <Simulator topology={topology} submit={simulate} />
+              <Simulator
+                topology={topology}
+                submit={simulate}
+                publicDemo={publicDemo}
+              />
             ) : modal === 'Graph analysis' ? (
               <GraphDetails graph={graph} topology={topology} />
             ) : modal === 'Fault rehearsal' && rehearsal ? (

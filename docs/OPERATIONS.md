@@ -97,6 +97,12 @@ For SQLite, stop the local server before copying routeproof.db. Before changing 
 | Playwright cannot start | Free port 18766, build web, set RP_PYTHON to your venv interpreter and install the matching Chromium shell. |
 | CLI prints escaped characters | JSON escapes are valid. Pipe the output through ConvertFrom-Json or a JSON viewer. |
 
-## Operating assumptions
+## Public portfolio demo on Render
 
-The GitHub workflow runs on push or pull request after you choose to publish the repository. It does not deploy anything. For a future shared installation, design authentication, per-project authorization, resource and request limits, secret management, TLS, database permissions, monitoring and backup retention before exposing it. The supported deployment documented here is local.
+Create a Docker web service for the repository. Use the root Dockerfile, the Free plan and the HTTP health check `/api/health`. Render serves the bundled dashboard and FastAPI under one HTTPS address. The image listens on the assigned `PORT` and allows the service's exact Render hostname.
+
+Set `ROUTEPROOF_PUBLIC_DEMO=1` and `DATABASE_URL=sqlite:////tmp/routeproof-demo.db`. The application seeds only the synthetic Meridian Campus baseline and two sample versions in this dedicated instance database. Simulation previews and fault rehearsal evaluate the real Python engine. Comparing versions and previewing a rollback work with the supplied snapshots. Report history lives in each browser tab, and visitors can download reports before leaving. Project creation, snapshot creation and persistent simulation writes are disabled in the hosted demo.
+
+The free instance can sleep after idle periods. A cold start may take about a minute. The demo can recreate its fixture database after a restart. Keep the local PostgreSQL setup for durable or private work. [Render free service limits](https://render.com/docs/free)
+
+GitHub Actions checks the regular lab and the public demo. Render deploys separately from those checks. This configuration uses the Render-generated domain. A shared installation for real data would need authentication and per-project authorization.

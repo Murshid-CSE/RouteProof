@@ -271,3 +271,36 @@ def test_oversized_or_non_json_writes_are_rejected(client, baseline):
     assert rejected.status_code == 413
     assert client.post(path, content='{"kind":"dns","target":"dns"}').status_code == 415
     assert client.post(path, json=DNS).status_code == 201
+
+
+def test_public_demo_allows_previews_without_shared_writes(migrated, monkeypatch):
+    monkeypatch.setattr(app.state, "public_demo", True)
+    with TestClient(app, base_url=LOCAL_URL) as http:
+        assert http.get("/api/capabilities").json() == {"public_demo": True}
+        project = http.get("/api/projects").json()["items"][0]
+        root = f"/api/projects/{project['id']}"
+        versions = http.get(root + "/snapshots").json()["items"]
+        assert {v["name"] for v in versions} == {
+            "Baseline",
+            "Primary cable outage",
+            "Transit VLAN mismatch",
+        }
+        base_id = next(v["id"] for v in versions if v["parent_id"] is None)
+        baseline = http.get(f"/api/snapshots/{base_id}").json()
+        assert all(check["passed"] for check in baseline["analysis"]["checks"])
+        path = f"/api/snapshots/{base_id}"
+        trial = http.post(path + "/simulate-preview", json=DNS)
+        assert trial.status_code == 200
+        assert len(trial.json()["report"]["regressions"]) == 2
+        assert http.post(path + "/simulate", json=DNS).status_code == 403
+        body = {"name": "Keep separate", "topology": baseline["topology"]}
+        assert http.post("/api/projects", json=body).status_code == 403
+        assert (
+            http.post(
+                root + "/snapshots", json={**body, "parent_id": base_id}
+            ).status_code
+            == 403
+        )
+        assert http.get(root + "/simulations").json()["total"] == 0
+        assert http.get("/api/projects").json()["total"] == 1
+        assert http.get(root + "/snapshots").json()["total"] == 3

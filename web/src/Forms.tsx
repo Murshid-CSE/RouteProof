@@ -12,9 +12,11 @@ import {
 export function Simulator({
   topology,
   submit,
+  publicDemo,
 }: {
   topology: Topology
   submit: (f: Failure) => void
+  publicDemo: boolean
 }) {
   const [kind, setKind] = useState<Kind>('router')
   const options = targets(topology, kind)
@@ -27,8 +29,10 @@ export function Simulator({
       }}
     >
       <p>
-        Apply one fault to a copy of this snapshot. The result will be saved in
-        Reports.
+        Apply one fault to a copy of this snapshot.{' '}
+        {publicDemo
+          ? 'The report stays in this tab until you leave or reload.'
+          : 'The result will be saved in Reports.'}
       </p>
       <label>
         Failure type

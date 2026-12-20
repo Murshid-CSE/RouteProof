@@ -1,6 +1,8 @@
 """Local HTTP API and built React dashboard."""
 
 import logging
+import os
+import re
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -146,6 +148,10 @@ class Rehearsal(BaseModel):
     scenarios: list[FaultSummary]
 
 
+class Capabilities(BaseModel):
+    public_demo: bool
+
+
 def add_project(db: Session, name: str, topology: Topology) -> ProjectView:
     project = Project(name=name)
     db.add(project)
@@ -173,7 +179,28 @@ async def lifespan(app: FastAPI):
                     (ROOT / "examples/campus.json").read_bytes()
                 )
                 try:
-                    add_project(db, "Meridian Campus", sample)
+                    project = add_project(db, "Meridian Campus", sample)
+                    if app.state.public_demo:
+                        for name, fault in (
+                            (
+                                "Primary cable outage",
+                                Failure(kind="link", target="Primary"),
+                            ),
+                            (
+                                "Transit VLAN mismatch",
+                                Failure(kind="vlan", target="core:primary"),
+                            ),
+                        ):
+                            db.add(
+                                Snapshot(
+                                    project_id=project.id,
+                                    parent_id=project.latest_id,
+                                    name=name,
+                                    topology=simulate(sample, fault).model_dump(
+                                        mode="json"
+                                    ),
+                                )
+                            )
                     db.commit()
                     log.info("Created Meridian Campus baseline")
                 except IntegrityError:
@@ -195,9 +222,12 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.add_middleware(JSONWrites)
-# The supplied deployment is loopback-only. Require a loopback Host even
-# when someone reaches the socket through a different DNS name.
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+app.state.public_demo = os.getenv("ROUTEPROOF_PUBLIC_DEMO") == "1"
+allowed_hosts = ["localhost", "127.0.0.1"]
+render_host = os.getenv("RENDER_EXTERNAL_HOSTNAME", "")
+if app.state.public_demo and re.fullmatch(r"[a-z0-9-]+\.onrender\.com", render_host):
+    allowed_hosts.append(render_host)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
 api = APIRouter(
     prefix="/api",
     responses={
@@ -210,6 +240,10 @@ api = APIRouter(
 WRITE_ERRORS = {
     413: {"model": Error, "description": "Request exceeds 2 MiB"},
     415: {"model": Error, "description": "Only application/json writes are accepted"},
+}
+PERSIST_ERRORS = {
+    **WRITE_ERRORS,
+    403: {"model": Error, "description": "Public demo cannot save shared records"},
 }
 
 
@@ -289,6 +323,17 @@ def health(db: Database) -> dict[str, str]:
     return {"status": "ok"}
 
 
+@api.get("/capabilities", tags=["System"])
+def capabilities(request: Request) -> Capabilities:
+    """Tell the dashboard whether reports can be saved on the server."""
+    return Capabilities(public_demo=request.app.state.public_demo)
+
+
+def require_writable_lab(request: Request) -> None:
+    if request.app.state.public_demo:
+        raise HTTPException(403, "The public demo does not save shared records.")
+
+
 @api.get("/projects", tags=["Projects"])
 def projects(db: Database, page: Paging) -> Page[ProjectView]:
     """List projects with the highest snapshot ID in each history."""
@@ -302,7 +347,13 @@ def projects(db: Database, page: Paging) -> Page[ProjectView]:
     return page.read(db, query)
 
 
-@api.post("/projects", status_code=201, tags=["Projects"], responses=WRITE_ERRORS)
+@api.post(
+    "/projects",
+    status_code=201,
+    tags=["Projects"],
+    responses=PERSIST_ERRORS,
+    dependencies=[Depends(require_writable_lab)],
+)
 def create_project(body: ProjectInput, db: Database) -> ProjectView:
     """Create a project with its initial baseline in one transaction."""
     try:
@@ -336,7 +387,8 @@ def snapshots(project_id: Key, db: Database, page: Paging) -> Page[SnapshotSumma
     "/projects/{project_id}/snapshots",
     status_code=201,
     tags=["Snapshots"],
-    responses=WRITE_ERRORS,
+    responses=PERSIST_ERRORS,
+    dependencies=[Depends(require_writable_lab)],
 )
 def save_snapshot(project_id: Key, body: SnapshotInput, db: Database) -> SnapshotView:
     """Append a snapshot. A previous version can have multiple children."""
@@ -399,34 +451,49 @@ def preview_rehearsal(snapshot_id: Key, db: Database) -> Rehearsal:
     return Rehearsal.model_validate(rehearse(topology, failures))
 
 
-@api.post(
-    "/snapshots/{snapshot_id}/simulate",
-    status_code=201,
-    tags=["Simulations"],
-    responses=WRITE_ERRORS,
-)
-def run_simulation(snapshot_id: Key, body: Failure, db: Database) -> RunView:
-    """Apply a fault to a copy. Save its outcome and report atomically."""
+def trial(snapshot_id: int, body: Failure, db: Session) -> Preview:
     base = Topology.model_validate(lookup(db, Snapshot, snapshot_id).topology)
     try:
         changed = simulate(base, body)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
-    comparison = Comparison.model_validate(compare(base, changed))
+    return Preview(topology=changed, report=compare(base, changed))
+
+
+@api.post(
+    "/snapshots/{snapshot_id}/simulate-preview",
+    tags=["Simulations"],
+    responses=WRITE_ERRORS,
+)
+def preview_simulation(snapshot_id: Key, body: Failure, db: Database) -> Preview:
+    """Evaluate a fault without saving it to shared history."""
+    return trial(snapshot_id, body, db)
+
+
+@api.post(
+    "/snapshots/{snapshot_id}/simulate",
+    status_code=201,
+    tags=["Simulations"],
+    responses=PERSIST_ERRORS,
+    dependencies=[Depends(require_writable_lab)],
+)
+def run_simulation(snapshot_id: Key, body: Failure, db: Database) -> RunView:
+    """Apply a fault to a copy. Save its outcome and report atomically."""
+    result = trial(snapshot_id, body, db)
     row = Simulation(
         snapshot_id=snapshot_id,
         failure=body.model_dump(mode="json"),
-        topology=changed.model_dump(mode="json"),
+        topology=result.topology.model_dump(mode="json"),
     )
     db.add(row)
     db.flush()
-    db.add(Report(simulation_id=row.id, result=comparison.model_dump(mode="json")))
+    db.add(Report(simulation_id=row.id, result=result.report.model_dump(mode="json")))
     db.commit()
     log.info("Saved %s simulation %d on snapshot %d", body.kind, row.id, snapshot_id)
     return RunView(
         **RunSummary.model_validate(row).model_dump(),
-        topology=changed,
-        report=comparison,
+        topology=result.topology,
+        report=result.report,
     )
 
 

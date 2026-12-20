@@ -76,6 +76,10 @@ Every list returns `{"items":[...],"total":N}` with descending IDs. Query parame
 
 The input [topology example](../examples/campus.json) and [Pydantic definitions](../routeproof/models.py) cover device types, IPv4 CIDRs, routes, VLANs, links, rules and checks. The server stores the validated model including defaults. Field order, whitespace and comments from an editor do not survive as source text. JSON itself does not allow comments.
 
+## Public demo mode
+
+`GET /api/capabilities` returns `public_demo` so the client can show the appropriate controls. `POST /api/snapshots/{snapshot_id}/simulate-preview` takes the same failure input as a saved simulation and returns its topology and report without persisting a run. The hosted demo supports this endpoint along with read operations. Attempts to create a project, create a snapshot or save a simulation return 403.
+
 ## Fault targets
 
 Each simulation call applies one fault to a fresh copy of the selected snapshot. For a compound scenario, save the returned topology as a new snapshot and run the next fault on it. Targets are case sensitive.
