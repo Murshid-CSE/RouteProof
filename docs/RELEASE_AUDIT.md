@@ -31,6 +31,6 @@ The PostgreSQL cases repeat tests already included in the Python count. Browser 
 ## Publication and demo notes
 
 - The [five-minute demo](DEMO.md), [100 interview questions](INTERVIEW.md) and [practical examination](PRACTICAL.md) cover the model's decisions and tradeoffs. Show the cable failure and VLAN mismatch back to back to explain how an active graph and a selected route can disagree.
-- The GitHub Actions workflow can run on the first push. It has been exercised through its constituent local commands. Its result on a GitHub runner remains unverified.
+- The local audit exercised the workflow's build and test commands. See [GitHub Actions](https://github.com/Murshid-CSE/RouteProof/actions/workflows/ci.yml) for hosted runs.
 - The Cisco Packet Tracer 7.3 executable did not expose a usable local window when launched for this audit. The [Packet Tracer worksheets](PACKET_TRACER.md) distinguish predictions from independent observations. No independent Packet Tracer result has been recorded.
 - The repository owner can choose a license before a public release. [GitHub repository licensing guide](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository)
