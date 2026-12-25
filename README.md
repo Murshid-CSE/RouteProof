@@ -1,30 +1,38 @@
-# RouteProof 2.0
+# RouteProof
 
-**[Try the live RouteProof demo](https://routeproof.murshidbinsiraj.workers.dev)**
+**A network change can pass every check and still break failover.** On the simulated Meridian Campus, a missing backup route leaves all seven checks green. Cut the primary cable and only three pass. Requests reach the servers, but Core R2 has no route back to the labs.
 
-Public IPv4 and IPv6 access through Cloudflare · No sign-in required · [Direct Vercel link](https://routeproof-lake.vercel.app) · [Render backup](https://routeproof-murshid.onrender.com)
+[**Try the live lab**](https://routeproof.murshidbinsiraj.workers.dev/) · [Architecture](docs/ARCHITECTURE.md) · [Test evidence](docs/EVIDENCE.md) · [Run locally](#run-locally)
 
-**Network Change Impact Prediction and Validation Platform**
+The React interface calls FastAPI. The offline CLI runs the same Python engine directly. Both paths test two configurations under identical failures and trace each request and reply separately.
 
-**[Placement portfolio kit](docs/PLACEMENT.md)** · [Final 2.0.1 audit](docs/FINAL_AUDIT.md) · [135 interview questions](docs/INTERVIEW.md)
+## Reproduce the failure
+
+In **Change gate**, compare **Meridian Campus** with **Backup route removed**. Run the gate and inspect the primary cable outage. No sign-in required.
+
+| Scenario | Original | Proposed | After restoring the route |
+| --- | ---: | ---: | ---: |
+| Both links up | 7/7 | 7/7 | 7/7 |
+| Primary cable down | 7/7 | **3/7** | **7/7** |
+
+Run the same comparison from the repository root in a Python 3.11 virtual environment.
+
+```sh
+python -m pip install -r requirements.lock
+python -m routeproof.gate examples/campus.json examples/backup-route-removed.json --max-faults 2 --output gate-report.json --summary
+```
+
+**Expected result** — `BLOCK` (exit 1). Across 160 scenarios, the change introduces 36 check failures in 11 scenarios. Restoring the return route fixes those regressions. The repaired configuration still earns `WARNING` because other failures were already possible in the original network.
+
+**Trade-off** — Modeling forwarding decisions makes the comparison repeatable and shows exactly where a reply stops. The model omits packet timing and routing convergence. [Inspect the failure and repair](docs/CHANGE_GATE.md) · [Model limits](docs/NETWORK_EXTENSIONS.md)
+
+## Explore the lab
 
 [![RouteProof CI](https://github.com/Murshid-CSE/RouteProof/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Murshid-CSE/RouteProof/actions/workflows/ci.yml)
 [![Network change validation](https://github.com/Murshid-CSE/RouteProof/actions/workflows/network-validation.yml/badge.svg?branch=main)](https://github.com/Murshid-CSE/RouteProof/actions/workflows/network-validation.yml)
 [![Public demo health](https://github.com/Murshid-CSE/RouteProof/actions/workflows/live-monitor.yml/badge.svg?branch=main)](https://github.com/Murshid-CSE/RouteProof/actions/workflows/live-monitor.yml)
 
-Can both labs reach the exam portal after a network change? Can faculty still access records while student traffic stays blocked? RouteProof evaluates those requirements on a fictional campus, shows where a request or reply stops, and saves the evidence for comparison.
-
-## Catch hidden redundancy failures
-
-Open **Change gate**, compare Meridian Campus with **Backup route removed**, and run the gate. The proposal passes all seven requirements in normal operation. When the primary cable fails, both labs lose access to DNS and the exam portal because the remaining route cannot carry replies back. The gate finds the regression automatically and retests a configuration correction.
-
-| Scenario | Accepted topology | Proposed topology |
-|---|---:|---:|
-| Normal operation | 7/7 | 7/7 |
-| Primary cable fails | 7/7 | 3/7 |
-| Primary cable fails after verified repair | 7/7 | 7/7 |
-
-The gate compares 40 scenarios at single-fault depth and 160 at paired physical-fault depth, including the normal state. Its decision follows explicit policy conditions. Warning indicates existing fault exposure or changed paths, while Block identifies failed normal requirements, removed requirements or newly broken behavior under shared failures.
+[Direct Vercel link](https://routeproof-lake.vercel.app) · [Render backup](https://routeproof-murshid.onrender.com) · [Release audit](docs/FINAL_AUDIT.md)
 
 - **Configuration review and GitOps** — inspect differential scenarios, export evidence, preview verified corrections, and run the same gate in CI.
 - **Interactive lab** — edit devices, interfaces, links and ordered access rules, explore independent request/reply and prerequisite traces, run combined faults, and import a documented Cisco IOS subset.
@@ -36,7 +44,7 @@ The gate compares 40 scenarios at single-fault depth and 160 at paired physical-
 
 [Dark mobile dashboard preview](docs/images/v2-mobile.png)
 
-[Run locally](#run-locally) · [Five-minute demo](docs/DEMO.md) · [Architecture](docs/ARCHITECTURE.md) · [API](docs/API.md) · [Test evidence](docs/EVIDENCE.md) · [Study guide](docs/STUDY.md)
+[Run locally](#run-locally) · [Five-minute demo](docs/DEMO.md) · [Architecture](docs/ARCHITECTURE.md) · [API](docs/API.md) · [Test evidence](docs/EVIDENCE.md) · [Documentation index](docs/README.md)
 
 ![RouteProof showing the Meridian Campus topology, an active path from Lab A to the exam portal and seven passing checks](docs/images/topology.png)
 
@@ -122,6 +130,5 @@ RouteProof is a teaching and validation model for synthetic or explicitly author
 | Understand requirements, JSON and modeling limits | [Software requirements specification](docs/SPEC.md) |
 | Follow a request from the browser to storage | [Architecture diagrams](docs/ARCHITECTURE.md) and [API examples and database schema](docs/API.md) |
 | Rebuild selected cases in a simulator | [Packet Tracer exercises](docs/PACKET_TRACER.md) |
-| Prepare for an interview | [File-by-file study guide](docs/STUDY.md), [100 fundamental questions](docs/INTERVIEW.md), [35 version 2 questions](docs/INTERVIEW_V2.md) and [practical examination](docs/PRACTICAL.md) |
-| Present the project | [Five-minute script](docs/DEMO.md) and [evidence-based résumé bullets](docs/EVIDENCE.md#résumé-drafts) |
+| Browse the full documentation | [Guides, walkthroughs and study material](docs/README.md) |
 | Run or troubleshoot the lab | [Local deployment guide](docs/OPERATIONS.md) |
