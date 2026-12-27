@@ -37,6 +37,7 @@ python -m routeproof.gate examples/campus.json examples/backup-route-removed.jso
 - **Configuration review and GitOps** — inspect differential scenarios, export evidence, preview verified corrections, and run the same gate in CI.
 - **Interactive lab** — edit devices, interfaces, links and ordered access rules, explore independent request/reply and prerequisite traces, run combined faults, and import a documented Cisco IOS subset.
 - **Additional network models** — run the standalone IPv6, steady-state OSPF and service dependency examples.
+- **[Live OSPF and BGP labs](labs/frr/README.md)** — compare predicted costs with four FRRouting routers, withdraw a link and inspect the return path. All three OSPF trials moved from cost 5 to 11 and back. The [BGP trace](labs/frr/evidence/bgp.json) shows how local preference changed the chosen AS path.
 
 [Change gate and CI instructions](docs/CHANGE_GATE.md) · [Networking extensions and limits](docs/NETWORK_EXTENSIONS.md) · [Version 2.0 verification](docs/V2_RELEASE.md)
 

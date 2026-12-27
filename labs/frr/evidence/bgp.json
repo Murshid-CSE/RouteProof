@@ -1,0 +1,755 @@
+{
+  "started_utc": "2026-12-27T17:33:42.459799+00:00",
+  "protocol": "bgp",
+  "trials": 3,
+  "stages": [
+    {
+      "trial": 0,
+      "case": "baseline",
+      "stable_ms": 6704,
+      "samples": [
+        {
+          "pc": false,
+          "r1": null,
+          "r4": null,
+          "ms": 297
+        },
+        {
+          "pc": false,
+          "r1": null,
+          "r4": null,
+          "ms": 766
+        },
+        {
+          "pc": false,
+          "r1": null,
+          "r4": null,
+          "ms": 1579
+        },
+        {
+          "pc": false,
+          "r1": null,
+          "r4": null,
+          "ms": 2407
+        },
+        {
+          "pc": false,
+          "r1": null,
+          "r4": null,
+          "ms": 3250
+        },
+        {
+          "pc": false,
+          "r1": null,
+          "r4": null,
+          "ms": 4063
+        },
+        {
+          "pc": false,
+          "r1": null,
+          "r4": null,
+          "ms": 4938
+        },
+        {
+          "pc": true,
+          "r1": "10.0.12.2",
+          "r4": "10.0.34.1",
+          "ms": 5454
+        },
+        {
+          "pc": true,
+          "r1": "10.0.12.2",
+          "r4": "10.0.34.1",
+          "ms": 6125
+        },
+        {
+          "pc": true,
+          "r1": "10.0.12.2",
+          "r4": "10.0.34.1",
+          "ms": 6704
+        }
+      ],
+      "observed": {
+        "routes": {
+          "r1": {
+            "prefix": "198.51.100.0/24",
+            "protocol": "bgp",
+            "via": "10.0.12.2",
+            "metric": 0,
+            "distance": 20
+          },
+          "r4": {
+            "prefix": "192.0.2.0/24",
+            "protocol": "bgp",
+            "via": "10.0.34.1",
+            "metric": 0,
+            "distance": 20
+          }
+        },
+        "neighbors": {
+          "r1": {
+            "10.0.12.2": "Established",
+            "10.0.13.2": "Established"
+          },
+          "r2": {
+            "10.0.12.1": "Established",
+            "10.0.24.2": "Established"
+          },
+          "r3": {
+            "10.0.13.1": "Established",
+            "10.0.34.2": "Established"
+          },
+          "r4": {
+            "10.0.24.1": "Established",
+            "10.0.34.1": "Established"
+          }
+        },
+        "paths": [
+          {
+            "via": "10.0.12.2",
+            "as_path": "65002 65002 65004",
+            "local_preference": 200,
+            "best": true
+          },
+          {
+            "via": "10.0.13.2",
+            "as_path": "65003 65004",
+            "local_preference": 100,
+            "best": false
+          }
+        ]
+      }
+    },
+    {
+      "trial": 0,
+      "case": "equal",
+      "stable_ms": 1640,
+      "samples": [
+        {
+          "pc": true,
+          "r1": "10.0.13.2",
+          "r4": "10.0.34.1",
+          "ms": 734
+        },
+        {
+          "pc": true,
+          "r1": "10.0.13.2",
+          "r4": "10.0.34.1",
+          "ms": 1203
+        },
+        {
+          "pc": true,
+          "r1": "10.0.13.2",
+          "r4": "10.0.34.1",
+          "ms": 1640
+        }
+      ],
+      "observed": {
+        "routes": {
+          "r1": {
+            "prefix": "198.51.100.0/24",
+            "protocol": "bgp",
+            "via": "10.0.13.2",
+            "metric": 0,
+            "distance": 20
+          },
+          "r4": {
+            "prefix": "192.0.2.0/24",
+            "protocol": "bgp",
+            "via": "10.0.34.1",
+            "metric": 0,
+            "distance": 20
+          }
+        },
+        "neighbors": {
+          "r1": {
+            "10.0.12.2": "Established",
+            "10.0.13.2": "Established"
+          },
+          "r2": {
+            "10.0.12.1": "Established",
+            "10.0.24.2": "Established"
+          },
+          "r3": {
+            "10.0.13.1": "Established",
+            "10.0.34.2": "Established"
+          },
+          "r4": {
+            "10.0.24.1": "Established",
+            "10.0.34.1": "Established"
+          }
+        },
+        "paths": [
+          {
+            "via": "10.0.12.2",
+            "as_path": "65002 65002 65004",
+            "local_preference": 100,
+            "best": false
+          },
+          {
+            "via": "10.0.13.2",
+            "as_path": "65003 65004",
+            "local_preference": 100,
+            "best": true
+          }
+        ]
+      }
+    },
+    {
+      "trial": 0,
+      "case": "preferred",
+      "stable_ms": 2282,
+      "samples": [
+        {
+          "pc": true,
+          "r1": "10.0.12.2",
+          "r4": "10.0.34.1",
+          "ms": 828
+        },
+        {
+          "pc": true,
+          "r1": "10.0.12.2",
+          "r4": "10.0.34.1",
+          "ms": 1532
+        },
+        {
+          "pc": true,
+          "r1": "10.0.12.2",
+          "r4": "10.0.34.1",
+          "ms": 2282
+        }
+      ],
+      "observed": {
+        "routes": {
+          "r1": {
+            "prefix": "198.51.100.0/24",
+            "protocol": "bgp",
+            "via": "10.0.12.2",
+            "metric": 0,
+            "distance": 20
+          },
+          "r4": {
+            "prefix": "192.0.2.0/24",
+            "protocol": "bgp",
+            "via": "10.0.34.1",
+            "metric": 0,
+            "distance": 20
+          }
+        },
+        "neighbors": {
+          "r1": {
+            "10.0.12.2": "Established",
+            "10.0.13.2": "Established"
+          },
+          "r2": {
+            "10.0.12.1": "Established",
+            "10.0.24.2": "Established"
+          },
+          "r3": {
+            "10.0.13.1": "Established",
+            "10.0.34.2": "Established"
+          },
+          "r4": {
+            "10.0.24.1": "Established",
+            "10.0.34.1": "Established"
+          }
+        },
+        "paths": [
+          {
+            "via": "10.0.12.2",
+            "as_path": "65002 65002 65004",
+            "local_preference": 200,
+            "best": true
+          },
+          {
+            "via": "10.0.13.2",
+            "as_path": "65003 65004",
+            "local_preference": 100,
+            "best": false
+          }
+        ]
+      }
+    },
+    {
+      "trial": 1,
+      "case": "withdrawn",
+      "stable_ms": 1344,
+      "samples": [
+        {
+          "pc": true,
+          "r1": "10.0.13.2",
+          "r4": "10.0.34.1",
+          "ms": 469
+        },
+        {
+          "pc": true,
+          "r1": "10.0.13.2",
+          "r4": "10.0.34.1",
+          "ms": 875
+        },
+        {
+          "pc": true,
+          "r1": "10.0.13.2",
+          "r4": "10.0.34.1",
+          "ms": 1344
+        }
+      ],
+      "observed": {
+        "routes": {
+          "r1": {
+            "prefix": "198.51.100.0/24",
+            "protocol": "bgp",
+            "via": "10.0.13.2",
+            "metric": 0,
+            "distance": 20
+          },
+          "r4": {
+            "prefix": "192.0.2.0/24",
+            "protocol": "bgp",
+            "via": "10.0.34.1",
+            "metric": 0,
+            "distance": 20
+          }
+        },
+        "neighbors": {
+          "r1": {
+            "10.0.12.2": "Active",
+            "10.0.13.2": "Established"
+          },
+          "r2": {
+            "10.0.12.1": "Active",
+            "10.0.24.2": "Established"
+          },
+          "r3": {
+            "10.0.13.1": "Established",
+            "10.0.34.2": "Established"
+          },
+          "r4": {
+            "10.0.24.1": "Established",
+            "10.0.34.1": "Established"
+          }
+        },
+        "paths": [
+          {
+            "via": "10.0.13.2",
+            "as_path": "65003 65004",
+            "local_preference": 100,
+            "best": true
+          }
+        ]
+      }
+    },
+    {
+      "trial": 1,
+      "case": "restored",
+      "stable_ms": 2735,
+      "samples": [
+        {
+          "pc": true,
+          "r1": "10.0.13.2",
+          "r4": "10.0.34.1",
+          "ms": 485
+        },
+        {
+          "pc": true,
+          "r1": "10.0.13.2",
+          "r4": "10.0.34.1",
+          "ms": 906
+        },
+        {
+          "pc": true,
+          "r1": "10.0.13.2",
+          "r4": "10.0.34.1",
+          "ms": 1297
+        },
+        {
+          "pc": true,
+          "r1": "10.0.12.2",
+          "r4": "10.0.34.1",
+          "ms": 1766
+        },
+        {
+          "pc": true,
+          "r1": "10.0.12.2",
+          "r4": "10.0.34.1",
+          "ms": 2266
+        },
+        {
+          "pc": true,
+          "r1": "10.0.12.2",
+          "r4": "10.0.34.1",
+          "ms": 2735
+        }
+      ],
+      "observed": {
+        "routes": {
+          "r1": {
+            "prefix": "198.51.100.0/24",
+            "protocol": "bgp",
+            "via": "10.0.12.2",
+            "metric": 0,
+            "distance": 20
+          },
+          "r4": {
+            "prefix": "192.0.2.0/24",
+            "protocol": "bgp",
+            "via": "10.0.34.1",
+            "metric": 0,
+            "distance": 20
+          }
+        },
+        "neighbors": {
+          "r1": {
+            "10.0.12.2": "Established",
+            "10.0.13.2": "Established"
+          },
+          "r2": {
+            "10.0.12.1": "Established",
+            "10.0.24.2": "Established"
+          },
+          "r3": {
+            "10.0.13.1": "Established",
+            "10.0.34.2": "Established"
+          },
+          "r4": {
+            "10.0.24.1": "Established",
+            "10.0.34.1": "Established"
+          }
+        },
+        "paths": [
+          {
+            "via": "10.0.12.2",
+            "as_path": "65002 65002 65004",
+            "local_preference": 200,
+            "best": true
+          },
+          {
+            "via": "10.0.13.2",
+            "as_path": "65003 65004",
+            "local_preference": 100,
+            "best": false
+          }
+        ]
+      }
+    },
+    {
+      "trial": 2,
+      "case": "withdrawn",
+      "stable_ms": 1625,
+      "samples": [
+        {
+          "pc": true,
+          "r1": "10.0.13.2",
+          "r4": "10.0.34.1",
+          "ms": 625
+        },
+        {
+          "pc": true,
+          "r1": "10.0.13.2",
+          "r4": "10.0.34.1",
+          "ms": 1109
+        },
+        {
+          "pc": true,
+          "r1": "10.0.13.2",
+          "r4": "10.0.34.1",
+          "ms": 1625
+        }
+      ],
+      "observed": {
+        "routes": {
+          "r1": {
+            "prefix": "198.51.100.0/24",
+            "protocol": "bgp",
+            "via": "10.0.13.2",
+            "metric": 0,
+            "distance": 20
+          },
+          "r4": {
+            "prefix": "192.0.2.0/24",
+            "protocol": "bgp",
+            "via": "10.0.34.1",
+            "metric": 0,
+            "distance": 20
+          }
+        },
+        "neighbors": {
+          "r1": {
+            "10.0.12.2": "Active",
+            "10.0.13.2": "Established"
+          },
+          "r2": {
+            "10.0.12.1": "Active",
+            "10.0.24.2": "Established"
+          },
+          "r3": {
+            "10.0.13.1": "Established",
+            "10.0.34.2": "Established"
+          },
+          "r4": {
+            "10.0.24.1": "Established",
+            "10.0.34.1": "Established"
+          }
+        },
+        "paths": [
+          {
+            "via": "10.0.13.2",
+            "as_path": "65003 65004",
+            "local_preference": 100,
+            "best": true
+          }
+        ]
+      }
+    },
+    {
+      "trial": 2,
+      "case": "restored",
+      "stable_ms": 2515,
+      "samples": [
+        {
+          "pc": true,
+          "r1": "10.0.13.2",
+          "r4": "10.0.34.1",
+          "ms": 625
+        },
+        {
+          "pc": true,
+          "r1": "10.0.13.2",
+          "r4": "10.0.34.1",
+          "ms": 1078
+        },
+        {
+          "pc": true,
+          "r1": "10.0.12.2",
+          "r4": "10.0.34.1",
+          "ms": 1562
+        },
+        {
+          "pc": true,
+          "r1": "10.0.12.2",
+          "r4": "10.0.34.1",
+          "ms": 2047
+        },
+        {
+          "pc": true,
+          "r1": "10.0.12.2",
+          "r4": "10.0.34.1",
+          "ms": 2515
+        }
+      ],
+      "observed": {
+        "routes": {
+          "r1": {
+            "prefix": "198.51.100.0/24",
+            "protocol": "bgp",
+            "via": "10.0.12.2",
+            "metric": 0,
+            "distance": 20
+          },
+          "r4": {
+            "prefix": "192.0.2.0/24",
+            "protocol": "bgp",
+            "via": "10.0.34.1",
+            "metric": 0,
+            "distance": 20
+          }
+        },
+        "neighbors": {
+          "r1": {
+            "10.0.12.2": "Established",
+            "10.0.13.2": "Established"
+          },
+          "r2": {
+            "10.0.12.1": "Established",
+            "10.0.24.2": "Established"
+          },
+          "r3": {
+            "10.0.13.1": "Established",
+            "10.0.34.2": "Established"
+          },
+          "r4": {
+            "10.0.24.1": "Established",
+            "10.0.34.1": "Established"
+          }
+        },
+        "paths": [
+          {
+            "via": "10.0.12.2",
+            "as_path": "65002 65002 65004",
+            "local_preference": 200,
+            "best": true
+          },
+          {
+            "via": "10.0.13.2",
+            "as_path": "65003 65004",
+            "local_preference": 100,
+            "best": false
+          }
+        ]
+      }
+    },
+    {
+      "trial": 3,
+      "case": "withdrawn",
+      "stable_ms": 1547,
+      "samples": [
+        {
+          "pc": true,
+          "r1": "10.0.13.2",
+          "r4": "10.0.34.1",
+          "ms": 594
+        },
+        {
+          "pc": true,
+          "r1": "10.0.13.2",
+          "r4": "10.0.34.1",
+          "ms": 1078
+        },
+        {
+          "pc": true,
+          "r1": "10.0.13.2",
+          "r4": "10.0.34.1",
+          "ms": 1547
+        }
+      ],
+      "observed": {
+        "routes": {
+          "r1": {
+            "prefix": "198.51.100.0/24",
+            "protocol": "bgp",
+            "via": "10.0.13.2",
+            "metric": 0,
+            "distance": 20
+          },
+          "r4": {
+            "prefix": "192.0.2.0/24",
+            "protocol": "bgp",
+            "via": "10.0.34.1",
+            "metric": 0,
+            "distance": 20
+          }
+        },
+        "neighbors": {
+          "r1": {
+            "10.0.12.2": "Active",
+            "10.0.13.2": "Established"
+          },
+          "r2": {
+            "10.0.12.1": "Active",
+            "10.0.24.2": "Established"
+          },
+          "r3": {
+            "10.0.13.1": "Established",
+            "10.0.34.2": "Established"
+          },
+          "r4": {
+            "10.0.24.1": "Established",
+            "10.0.34.1": "Established"
+          }
+        },
+        "paths": [
+          {
+            "via": "10.0.13.2",
+            "as_path": "65003 65004",
+            "local_preference": 100,
+            "best": true
+          }
+        ]
+      }
+    },
+    {
+      "trial": 3,
+      "case": "restored",
+      "stable_ms": 2891,
+      "samples": [
+        {
+          "pc": true,
+          "r1": "10.0.13.2",
+          "r4": "10.0.34.1",
+          "ms": 578
+        },
+        {
+          "pc": true,
+          "r1": "10.0.13.2",
+          "r4": "10.0.34.1",
+          "ms": 1031
+        },
+        {
+          "pc": true,
+          "r1": "10.0.13.2",
+          "r4": "10.0.34.1",
+          "ms": 1516
+        },
+        {
+          "pc": true,
+          "r1": "10.0.12.2",
+          "r4": "10.0.34.1",
+          "ms": 1953
+        },
+        {
+          "pc": true,
+          "r1": "10.0.12.2",
+          "r4": "10.0.34.1",
+          "ms": 2422
+        },
+        {
+          "pc": true,
+          "r1": "10.0.12.2",
+          "r4": "10.0.34.1",
+          "ms": 2891
+        }
+      ],
+      "observed": {
+        "routes": {
+          "r1": {
+            "prefix": "198.51.100.0/24",
+            "protocol": "bgp",
+            "via": "10.0.12.2",
+            "metric": 0,
+            "distance": 20
+          },
+          "r4": {
+            "prefix": "192.0.2.0/24",
+            "protocol": "bgp",
+            "via": "10.0.34.1",
+            "metric": 0,
+            "distance": 20
+          }
+        },
+        "neighbors": {
+          "r1": {
+            "10.0.12.2": "Established",
+            "10.0.13.2": "Established"
+          },
+          "r2": {
+            "10.0.12.1": "Established",
+            "10.0.24.2": "Established"
+          },
+          "r3": {
+            "10.0.13.1": "Established",
+            "10.0.34.2": "Established"
+          },
+          "r4": {
+            "10.0.24.1": "Established",
+            "10.0.34.1": "Established"
+          }
+        },
+        "paths": [
+          {
+            "via": "10.0.12.2",
+            "as_path": "65002 65002 65004",
+            "local_preference": 200,
+            "best": true
+          },
+          {
+            "via": "10.0.13.2",
+            "as_path": "65003 65004",
+            "local_preference": 100,
+            "best": false
+          }
+        ]
+      }
+    }
+  ],
+  "frr": "8.4.4-1.1ubuntu6.8"
+}

@@ -51,6 +51,11 @@ extension headers. It does not perform protocol discovery.
 
 ## OSPF-style steady-state lab
 
+The [FRRouting validation lab](../labs/frr/README.md) exports this diamond to
+Containerlab and checks the predicted next hops and costs against live Linux
+routes. It also includes a separate eBGP policy exercise. Run
+`python -m labs.frr.verify` to check the recorded trials without Docker.
+
 Open [ospf.json](../examples/ospf.json). Four routers form a diamond. The two
 northern transit links each cost 2, and the two southern transit links each cost
 5. Both hosts have static default routes. The routers set `"ospf": true`; no
